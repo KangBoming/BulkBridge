@@ -1,8 +1,15 @@
-# BulkBridge
+<h1 align="center">BulkBridge</h1>
 
-**Predict relative protein abundance in a new bulk transcriptome.** BulkBridge combines the context of each protein’s encoding gene with the sample’s RNA principal component scores. A separate TabPFN regressor for each protein learns from a paired RNA–protein reference.
+<p align="center"><strong>Translate bulk transcriptomes into relative protein abundance profiles.</strong></p>
 
-[Model architecture](#model-architecture) · [Performance](#performance) · [Quick start](#quick-start) · [Input and inference guide](docs/inference.md) · [Evaluation](docs/evaluation.md)
+<p align="center">
+  <a href="https://github.com/KangBoming/BulkBridge/releases/tag/v0.1.0"><img alt="Software release v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-487795?style=flat-square"></a>
+  <a href="LICENSE"><img alt="BulkBridge code is MIT licensed" src="https://img.shields.io/badge/license-MIT-77664e?style=flat-square"></a>
+</p>
+
+<p align="center"><a href="#model-architecture">Architecture</a> &nbsp;·&nbsp; <a href="#performance">Benchmarks</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="docs/inference.md">Inference guide</a></p>
+
+For each protein, BulkBridge combines the contextual representation of its encoding gene with principal component scores from the same RNA profile. A protein-specific TabPFN regressor uses a paired RNA–protein reference to estimate relative abundance in a new sample.
 
 ## Model architecture
 
