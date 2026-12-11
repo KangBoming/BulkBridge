@@ -1,0 +1,75 @@
+import argparse
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+from .encoder import encode
+from .predict import predict
+from .preprocessing import read_matrix, read_rna, rna_scores
+
+
+def sample_groups(path, samples):
+    if path is None:
+        return samples.to_numpy(str)
+    data = pd.read_csv(path, sep="\t", dtype=str)
+    if list(data.columns) != ["sample_id", "group_id"] or data.isna().any().any() or data["sample_id"].duplicated().any():
+        raise ValueError("The groups TSV requires unique sample_id values and one group_id per sample")
+    series = data.set_index("sample_id")["group_id"].reindex(samples)
+    if series.isna().any():
+        raise ValueError("Missing reference group identifier")
+    return series.to_numpy(str)
+
+
+def main():
+    cli = argparse.ArgumentParser(description="BulkBridge RNA-to-protein inference")
+    actions = cli.add_subparsers(dest="task", required=True)
+    enc = actions.add_parser("encode",help="Extract the target-gene vectors from frozen BulkFormer-147M")
+    enc.add_argument("--rna",required=True)
+    enc.add_argument("--targets",required=True,help="One unversioned Ensembl gene ID per line")
+    enc.add_argument("--bulkformer-dir",required=True)
+    enc.add_argument("--checkpoint",required=True)
+    enc.add_argument("--out",required=True,help="New context directory")
+    project = actions.add_parser("project",help="Fit reference PCA and project both reference and query")
+    project.add_argument("--rank",type=int,required=True)
+    project.add_argument("--mode",choices=["cell-line","patient"],default="cell-line")
+    project.add_argument("--backend",choices=["numpy","cuda"],default="numpy",help="Cell-line PCA; patient mode uses cuML")
+    fit = actions.add_parser("predict",help="Condition on paired reference data and predict query protein z scores")
+    fit.add_argument("--protein",required=True)
+    fit.add_argument("--reference-context",required=True)
+    fit.add_argument("--query-context",required=True)
+    fit.add_argument("--pca",required=True)
+    fit.add_argument("--checkpoint",required=True)
+    fit.add_argument("--seed",type=int,default=20261021,help="Seed for the cell-line full-reference fit")
+    fit.add_argument("--device",default="cuda")
+    for parser in (enc,project,fit):
+        parser.add_argument("--unit",choices=["tpm","log2p1-tpm","ln1p-tpm"],default="ln1p-tpm")
+    for parser in (project,fit):
+        parser.add_argument("--reference-rna",required=True)
+        parser.add_argument("--query-rna",required=True)
+        parser.add_argument("--groups",help="Reference sample_id / group_id TSV")
+        parser.add_argument("--out",required=True)
+    args = cli.parse_args()
+    if args.task == "encode":
+        targets = [s.strip() for s in Path(args.targets).read_text().splitlines() if s.strip()]
+        encode(read_rna(args.rna,args.unit),targets,args.bulkformer_dir,args.checkpoint,args.out)
+        return
+    source = read_rna(args.reference_rna,args.unit)
+    query = read_rna(args.query_rna,args.unit)
+    groups = sample_groups(args.groups, source.index)
+    out = Path(args.out)
+    if out.exists():
+        raise FileExistsError(out)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    if args.task == "project":
+        r,q = rna_scores(source,query,groups,args.rank,args.mode,args.backend)
+        with out.open("xb") as stream:
+            np.savez_compressed(stream, reference_pca=r,query_pca=q,reference_samples=np.asarray(source.index,dtype=str),
+                                query_samples=np.asarray(query.index,dtype=str),group_ids=np.asarray(groups,dtype=str),mode=args.mode)
+        return
+    table = predict(source,query,read_matrix(args.protein),groups,args.reference_context,args.query_context,
+                    args.pca,args.checkpoint,args.seed,args.device)
+    table.to_csv(out,sep="\t",index_label="sample_id",na_rep="NA")
+
+
+if __name__ == "__main__":
+    main()

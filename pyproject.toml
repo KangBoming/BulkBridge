@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bulkbridge"
+version = "0.1.0"
+description = "Inference of relative protein abundance from bulk transcriptomes"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "pandas>=1.5"]
+authors = [{name = "Boming Kang"}, {name = "Qinghua Cui"}]
+license = {file = "LICENSE"}
+readme = "README.md"
+
+[project.optional-dependencies]
+predict = ["tabpfn==9.2.0"]
+test = ["pytest>=7"]
+
+[project.scripts]
+bulkbridge = "bulkbridge.cli:main"
+
+[project.urls]
+Repository = "https://github.com/KangBoming/BulkBridge"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+title: "BulkBridge: a unified framework for translating bulk transcriptomes into proteomes using contextual gene representations"
+message: "Please cite the version of BulkBridge used in your analysis."
+type: software
+version: 0.1.0
+repository-code: "https://github.com/KangBoming/BulkBridge"
+license: MIT
+authors:
+  - family-names: Kang
+    given-names: Boming
+  - family-names: Cui
+    given-names: Qinghua
