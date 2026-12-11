@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bulkbridge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Inference of relative protein abundance from bulk transcriptomes"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.23", "pandas>=1.5"]
@@ -13,6 +13,7 @@ license = {file = "LICENSE"}
 readme = "README.md"
 
 [project.optional-dependencies]
+data = ["openpyxl>=3.1"]
 predict = ["tabpfn==9.2.0"]
 test = ["pytest>=7"]
 

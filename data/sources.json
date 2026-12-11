@@ -1,0 +1,66 @@
+{
+  "klijn": {
+    "url": "https://ftp.ebi.ac.uk/pub/databases/microarray/data/atlas/experiments/E-MTAB-2706/genes.raw.tsv",
+    "filename": "klijn-counts.tsv",
+    "sha256": "89264a3a83c21a0daabceb26a66f819c670595c18096c5063c6e3c5c9453b999",
+    "bytes": 105403905,
+    "source_archive": "atlas-counts",
+    "archive_member": "E-MTAB-2706/genes.raw.tsv"
+  },
+  "gdsc": {
+    "url": "https://ftp.ebi.ac.uk/pub/databases/microarray/data/atlas/experiments/E-MTAB-3983/E-MTAB-3983-raw-counts.tsv.undecorated",
+    "filename": "gdsc-counts.tsv",
+    "sha256": "870e249b70eb3b682138daea1391f5d0de3273dee28178cd493d4749f2713665",
+    "bytes": 89902627,
+    "source_archive": "atlas-counts",
+    "archive_member": "E-MTAB-3983/E-MTAB-3983-raw-counts.tsv.undecorated"
+  },
+  "ccle2019": {
+    "url": "https://data.broadinstitute.org/ccle/CCLE_RNAseq_rsem_genes_tpm_20180929.txt.gz",
+    "filename": "ccle2019-tpm.txt.gz",
+    "sha256": "612d2e6087364fa89d57e22676a1429f58fa3bf001dfbbe1b16addb9102c651b",
+    "bytes": 66221681
+  },
+  "gygi": {
+    "url": "https://gygi.hms.harvard.edu/data/ccle/protein_quant_current_normalized.csv.gz",
+    "filename": "ccle-protein.csv.gz",
+    "sha256": "b72a9ff39b123c801249ea212844ac1f500c3f38fa0f399ec6ad08ee1be2a7ed",
+    "bytes": 30916232
+  },
+  "dong": {
+    "url": "https://ars.els-cdn.com/content/image/1-s2.0-S1535610821006590-mmc2.xlsx",
+    "filename": "fudan-s1.xlsx",
+    "sha256": "edf369d6c4fc618d66cd285fae570f0c4425d563fcf0e862f8eac28b6aaccabd",
+    "bytes": 128166860
+  },
+  "sanger": {
+    "url": "https://github.com/KangBoming/BulkBridge/releases/download/v0.2.0/sanger-rsem-20260323.zip",
+    "filename": "sanger-rsem-20260323.zip",
+    "sha256": "f62d621f1f1a29b4f012ab694f103ae167b213e0c266cf828fc3b843af03c515",
+    "bytes": 100870474
+  },
+  "procan": {
+    "url": "https://github.com/KangBoming/BulkBridge/releases/download/v0.2.0/procan-training.zip",
+    "filename": "procan-training.zip",
+    "sha256": "39d1a3c73d11606410b5ff1e10b74fc01860a8951f9f1b891c52451e5b040daa",
+    "bytes": 20467654
+  },
+  "ccle": {
+    "url": "https://github.com/KangBoming/BulkBridge/releases/download/v0.2.0/ccle-training.zip",
+    "filename": "ccle-training.zip",
+    "sha256": "a0dd415e714dd3390f94726cac08ae425fd97f4afa1cd1c917a5ddb536401240",
+    "bytes": 1483346
+  },
+  "fudan-icca": {
+    "url": "https://github.com/KangBoming/BulkBridge/releases/download/v0.2.0/fudan-icca-training.zip",
+    "filename": "fudan-icca-training.zip",
+    "sha256": "94d8eeb5fc7d305176d2038564f4c79b10e1205eea809137abe03275bfabc2e3",
+    "bytes": 337972
+  },
+  "atlas-counts": {
+    "url": "https://github.com/KangBoming/BulkBridge/releases/download/v0.2.0/expression-atlas-counts.zip",
+    "filename": "expression-atlas-counts.zip",
+    "sha256": "04d127334994143dbdaaba9f461ff2028d2c566b554a7a6a02e903d31dc9287d",
+    "bytes": 55532381
+  }
+}

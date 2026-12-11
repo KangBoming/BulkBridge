@@ -1,5 +1,6 @@
 """Reference-only RNA transforms and protein calibration for BulkBridge."""
 import csv
+import gzip
 from pathlib import Path
 
 import numpy as np
@@ -8,20 +9,22 @@ import pandas as pd
 
 def read_matrix(path):
     path = Path(path)
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    open_text = gzip.open if path.suffix == ".gz" else open
+    with open_text(path, "rt", encoding="utf-8-sig", newline="") as stream:
         columns = next(csv.reader(stream, delimiter="\t"))
     if len(columns) < 2 or len(set(columns)) != len(columns):
         raise ValueError(f"Expected unique feature columns in {path.name}")
     if any(not name.strip() for name in columns[1:]):
         raise ValueError("Empty feature identifiers")
-    table = pd.read_csv(path, sep="\t", dtype={columns[0]: str}, index_col=0)
+    types = dict.fromkeys(columns[1:], np.float32)
+    types[columns[0]] = str
+    table = pd.read_csv(path, sep="\t", dtype=types, index_col=0)
     table.index = table.index.astype(str)
     if not table.index.is_unique or not len(table) or table.index.isin(["", "nan"]).any():
         raise ValueError(f"Expected unique, nonempty sample identifiers in {path.name}")
-    out = table.apply(pd.to_numeric, errors="raise").astype(np.float32)
-    if np.isinf(out.to_numpy()).any():
+    if np.isinf(table.to_numpy()).any():
         raise ValueError("Use NA for missing measurements")
-    return out
+    return table
 
 
 def read_rna(path, unit):
@@ -99,8 +102,8 @@ def rna_scores(reference, query, group_ids, rank, mode="cell-line", backend="num
     return (a, b) if backend == "numpy" else (xp.asnumpy(a), xp.asnumpy(b))
 
 
-def protein_reference(values, group_ids, cognate_observed, mode):
-    """Return the observed rows and training-reference protein z scores."""
+def protein_calibration(values, group_ids, cognate_observed, mode):
+    """Determine eligibility, center and scale from measured training identities."""
     values = np.asarray(values, dtype=np.float64)
     groups = np.asarray(group_ids)
     observed = np.isfinite(values)
@@ -121,4 +124,14 @@ def protein_reference(values, group_ids, cognate_observed, mode):
     sd = np.sqrt(np.average((y - mu)**2, weights=w))
     if sd <= 1e-6:
         return None
+    return observed, mu, sd
+
+
+def protein_reference(values, group_ids, cognate_observed, mode):
+    """Return the observed rows and training-reference protein z scores."""
+    calibration = protein_calibration(values, group_ids, cognate_observed, mode)
+    if calibration is None:
+        return None
+    observed, mu, sd = calibration
+    y = np.asarray(values, dtype=np.float64)[observed]
     return observed, ((y - mu) / sd).astype("f4")

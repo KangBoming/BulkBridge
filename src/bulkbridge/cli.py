@@ -21,7 +21,7 @@ def sample_groups(path, samples):
 
 
 def main():
-    cli = argparse.ArgumentParser(description="BulkBridge RNA-to-protein inference")
+    cli = argparse.ArgumentParser(description="Train and evaluate BulkBridge RNA-to-protein predictors")
     actions = cli.add_subparsers(dest="task", required=True)
     enc = actions.add_parser("encode",help="Extract the target-gene vectors from frozen BulkFormer-147M")
     enc.add_argument("--rna",required=True)
@@ -41,6 +41,21 @@ def main():
     fit.add_argument("--checkpoint",required=True)
     fit.add_argument("--seed",type=int,default=20261021,help="Seed for the cell-line full-reference fit")
     fit.add_argument("--device",default="cuda")
+    fp = actions.add_parser("fold-pca", help="Fit and cache the RNA projection separately in each training fold")
+    fp.add_argument("--backend", choices=["cuda", "numpy"], default="cuda")
+    cv = actions.add_parser("train-oof", help="Fit protein-specific regressors and predict held-out samples")
+    cv.add_argument("--context", required=True, help="Context cache from bulkbridge encode")
+    cv.add_argument("--pca-dir", required=True, help="Directory created by fold-pca")
+    cv.add_argument("--checkpoint", required=True, help="TabPFN-3.5 regression checkpoint")
+    cv.add_argument("--targets", help="Optional target subset, one Ensembl gene ID per line")
+    cv.add_argument("--device", default="cuda")
+    pool = actions.add_parser("pool-oof", help="Assemble ten held-out folds on the common scoring mask")
+    pool.add_argument("--runs", required=True, help="Directory created by train-oof")
+    for parser in (fp, cv, pool):
+        parser.add_argument("--data", required=True, help="Cohort directory built by data/prepare.py")
+        parser.add_argument("--out", required=True)
+    for parser in (fp, cv):
+        parser.add_argument("--fold", type=int, choices=range(1, 11), help="One outer fold; default runs all ten")
     for parser in (enc,project,fit):
         parser.add_argument("--unit",choices=["tpm","log2p1-tpm","ln1p-tpm"],default="ln1p-tpm")
     for parser in (project,fit):
@@ -49,6 +64,16 @@ def main():
         parser.add_argument("--groups",help="Reference sample_id / group_id TSV")
         parser.add_argument("--out",required=True)
     args = cli.parse_args()
+    if args.task in {"fold-pca", "train-oof", "pool-oof"}:
+        from .training import fold_pca, pool_oof, train_oof
+        if args.task == "fold-pca":
+            fold_pca(args.data, args.out, args.fold, args.backend)
+        elif args.task == "train-oof":
+            train_oof(args.data, args.context, args.pca_dir, args.checkpoint, args.out,
+                      args.fold, args.targets, args.device)
+        else:
+            pool_oof(args.data, args.runs, args.out)
+        return
     if args.task == "encode":
         targets = [s.strip() for s in Path(args.targets).read_text().splitlines() if s.strip()]
         encode(read_rna(args.rna,args.unit),targets,args.bulkformer_dir,args.checkpoint,args.out)
