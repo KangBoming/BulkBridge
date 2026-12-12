@@ -41,6 +41,7 @@ fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
 .health { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
 #health { display: inline-flex; align-items: center; gap: 9px; }
 #health::before { content: ""; display: block; flex: 0 0 8px; height: 8px; border-radius: 50%; background: #d97c42; }
+#health.online { white-space: nowrap; }
 #health.online::before { background: #15816f; }
 #check { text-decoration: underline; text-underline-offset: 3px; }
 #retention { max-width: 710px; }
