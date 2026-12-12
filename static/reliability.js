@@ -7,6 +7,7 @@ window.BBPerformance = (() => {
   let dialog;
   let references;
   let cohort;
+  let validation;
   let proteins = [];
   let matches = [];
   let page = 0;
@@ -26,7 +27,8 @@ window.BBPerformance = (() => {
       </div>
       <div class="perf-body">
         <p>Pearson <i>r</i> compares measured protein abundance with pooled tenfold out-of-fold (OOF)
-          predictions across held-out samples within the reference cohort. Accuracy in a new cohort may differ.</p>
+          predictions across held-out samples within the reference cohort. Accuracy in a new cohort may differ.
+          <a href="https://kangboming.github.io/BulkBridge/validation/" target="_blank" rel="noopener noreferrer">View reference status</a></p>
         <div class="perf-fields">
           <label>Reference cohort<select id="perf-cohort"></select></label>
           <label>Search proteins<input id="perf-search" type="search" placeholder="Symbol or Ensembl ID"
@@ -64,13 +66,19 @@ window.BBPerformance = (() => {
     document.body.append(dialog);
     field("close").onclick = () => dialog.close();
     dialog.onclose = () => { if (!dialog.open) requestNumber++; };
-    field("cohort").onchange = load;
+    field("cohort").onchange = () => load();
     field("search").oninput = filter;
     field("sort").onchange = filter;
     field("prev").onclick = () => renderPage(page - 1);
     field("next").onclick = () => renderPage(page + 1);
     field("download").onclick = download;
-    field("retry").onclick = () => open(field("cohort").value, field("search").value);
+    field("retry").onclick = () => {
+      if (!cohort || window.BBData.bundled(cohort.id)) open(field("cohort").value, field("search").value);
+      else window.BBData.retry();
+    };
+    window.addEventListener("bb-validation-refresh", () => {
+      if (dialog.open && cohort && !window.BBData.bundled(cohort.id)) load(true);
+    });
   }
 
   function loading() {
@@ -79,6 +87,7 @@ window.BBPerformance = (() => {
     field("download").disabled = true;
     field("data").hidden = true;
     field("rows").replaceChildren();
+    validation = undefined;
     proteins = [];
     matches = [];
   }
@@ -104,7 +113,7 @@ window.BBPerformance = (() => {
       if (!references.length) throw new Error("Missing reference cohorts");
       const groups = new Map();
       for (const item of references) {
-        const label = item.experimental ? "Exploratory references" : "Tenfold OOF available";
+        const label = window.BBData.group(item.id);
         if (!groups.has(label)) {
           const group = document.createElement("optgroup");
           group.label = label;
@@ -113,20 +122,30 @@ window.BBPerformance = (() => {
         groups.get(label).append(new Option(item.name, item.id));
       }
       field("cohort").replaceChildren(...groups.values());
-      if (references.some((item) => item.id === cohortId)) field("cohort").value = cohortId;
+      if (cohortId) field("cohort").value = cohortId;
+      if (!field("cohort").value) {
+        cohort = undefined;
+        field("info").textContent = "This reference is missing from the current directory. Reload the page or choose another reference.";
+        return;
+      }
       await load();
     } catch {
       if (call === requestNumber) reportError();
     }
   }
 
-  async function load() {
+  async function load(refresh = false) {
     const call = ++requestNumber;
-    loading();
+    if (!refresh) loading();
     try {
       cohort = references.find((item) => item.id === field("cohort").value);
-      const metrics = await window.BBData.metrics(cohort.id);
+      const info = await window.BBData.performance(cohort.id);
       if (call !== requestNumber || !dialog.open) return;
+      if (refresh && validation?.status === info.status && validation.failed === info.failed &&
+          (info.status !== "complete" || validation.metrics === info.metrics)) return;
+      validation = info;
+      const {metrics} = info;
+      field("retry").hidden = !info.failed;
       proteins = cohort.targets.map((target) => {
         const score = metrics.get(target.id);
         return {id: target.id, symbol: target.symbol || score?.symbol || "", r: score?.r,
@@ -140,25 +159,29 @@ window.BBPerformance = (() => {
       }
       const extra = proteins.length - panel.size;
       const scored = proteins.filter((p) => Number.isFinite(p.r)).length;
-      const unit = ["procan", "ccle"].includes(cohort.id) ? "cell lines" : "patients";
-      const exploratory = cohort.experimental || cohort.id.startsWith("cptac-");
-      if (!scored && exploratory) {
-        field("info").textContent = "Exploratory cancer reference · " + format.format(panel.size) + " proteins";
-        field("note").textContent = "Tenfold OOF performance has not been evaluated for this reference. " +
-          "The listed proteins are available for exploratory prediction. Dashes indicate unavailable estimates.";
+      const unit = ["procan", "ccle"].includes(cohort.id) ? "cell lines" :
+        cohort.id === "fudan-icca" ? "patients" : cohort.id === "nci60" ? "donors" : "samples";
+      const description = window.BBData.describe(info) + " ";
+      if (info.status !== "complete") {
+        field("info").textContent = description + format.format(panel.size) + " proteins in the prediction panel.";
+        field("note").textContent = "Only complete OOF results are shown. Dashes indicate unavailable estimates. " +
+          "Use this reference for exploratory prediction with a matching tissue or cell type.";
       } else {
-        field("info").textContent = format.format(scored) + " of " + format.format(proteins.length) +
+        field("info").textContent = description + format.format(scored) + " of " + format.format(proteins.length) +
           " proteins have an OOF correlation.";
         field("note").textContent = "n counts distinct " + unit +
           " with both measured and predicted values for each protein. A dash indicates an unavailable value." +
           (extra ? " The " + format.format(extra) + " proteins marked “OOF only” were evaluated in cross-validation " +
             "and are unavailable for prediction with the full reference. Search “OOF only” to list them." : "");
       }
+      field("note").textContent += window.BBData.caution(cohort);
+      if (scored && field("sort").querySelector('[value="high"]').disabled) field("sort").value = "high";
       field("sort").querySelectorAll('option[value="low"], option[value="high"]').forEach((option) => {
         option.disabled = !scored;
       });
       if (!scored) field("sort").value = "name";
       field("data").hidden = false;
+      field("download").textContent = scored ? "Download OOF scores (TSV)" : "Download protein list (TSV)";
       field("download").disabled = false;
       filter();
     } catch {
@@ -234,17 +257,17 @@ window.BBPerformance = (() => {
     const includeQ2 = proteins.some((p) => Number.isFinite(p.q2));
     const columns = ["reference", "gene_id", "symbol", "oof_pearson_r", "n_distinct_identities"];
     if (includeQ2) columns.push("oof_q2");
-    columns.push("in_prediction_panel");
+    columns.push("in_prediction_panel", "validation_status");
     const lines = [columns.join("\t")];
     const number = (value) => Number.isFinite(value) ? value : "NA";
     for (const p of proteins) {
       const row = [cohort.id, p.id, p.symbol, number(p.r), number(p.n)];
       if (includeQ2) row.push(number(p.q2));
-      row.push(p.oofOnly ? "no" : "yes");
+      row.push(p.oofOnly ? "no" : "yes", validation.status);
       lines.push(row.join("\t"));
     }
     const link = document.createElement("a");
-    link.download = "bulkbridge-" + cohort.id + "-oof-performance.tsv";
+    link.download = "bulkbridge-" + cohort.id + (includeQ2 ? "-oof-performance.tsv" : "-protein-list.tsv");
     link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {
       type: "text/tab-separated-values;charset=utf-8"
     }));

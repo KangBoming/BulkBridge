@@ -13,6 +13,7 @@ let activeOption = -1;
 let pollTimer;
 let viewId = 0;
 let availabilityCheck = 0;
+let validationCheck = 0;
 const pageSize = 20;
 // A hosted page must never fall back to plaintext uploads if its transport fails to load.
 const hosted = Boolean(byId("demo") || document.querySelector('script[src*="/transport.js"]'));
@@ -113,16 +114,34 @@ function drawSelected() {
   closeOptions();
 }
 
+async function describeValidation() {
+  const attempt = ++validationCheck;
+  const note = byId("explore-note");
+  note.hidden = false;
+  note.setAttribute("role", "status");
+  const group = BBData.bundled(reference.id) ? "" : reference.name + " · ";
+  note.textContent = group + "Checking validation status…";
+  const info = await BBData.performance(reference.id);
+  if (attempt !== validationCheck) return;
+  note.dataset.validation = info.status;
+  note.textContent = group + BBData.describe(info) + (info.status === "complete" ?
+    " Scores refer to held-out samples within this reference." :
+    " Use predictions for exploratory research with a matching tissue or cell type.") +
+    BBData.caution(reference);
+}
+
+window.addEventListener("bb-validation-refresh", () => {
+  if (reference && !BBData.bundled(reference.id)) describeValidation();
+});
+
 function selectReference() {
   reference = config.references.find((item) => item.id === byId("reference").value);
   byId("reference").title = reference.name;
   byId("reference-note").textContent = count(reference.samples) + " profiles · " +
     count(reference.targets.length) + " proteins · " + reference.rank + " RNA components";
   selected.clear();
-  byId("explore-note").hidden = !reference.experimental;
-  byId("explore-note").textContent = reference.experimental ?
-    reference.name + " is an exploratory reference. Tenfold OOF performance has not been evaluated. Use this panel only for research in the corresponding cancer type." : "";
-  if (hosted) byId("demo").hidden = Boolean(reference.experimental);
+  describeValidation();
+  if (hosted) byId("demo").hidden = !BBData.bundled(reference.id);
   const targetCount = Math.min(config.max_targets, 4);
   for (const symbol of ["LGALS1", "CFL1", "VIM", "TPM1", "MTAP", "PRKAR1A"]) {
     if (selected.size === targetCount) break;
@@ -462,7 +481,7 @@ async function submitPrediction() {
 
 function setAvailability(online) {
   config.online = Boolean(online);
-  const offline = reference.experimental ? "GPU unavailable for this reference." :
+  const offline = !BBData.bundled(reference.id) ? "GPU unavailable for this reference." :
     "GPU unavailable. You can still view example results.";
   byId("health").textContent = hosted ? (online ? "GPU online" : offline) :
     (online ? "Local session connected" : "Local session unavailable");
@@ -492,7 +511,7 @@ async function checkAvailability(refresh = false) {
 }
 
 async function showDemo() {
-  if (!hosted || reference.experimental) return;
+  if (!hosted || !BBData.bundled(reference.id)) return;
   const view = ++viewId;
   announce();
   byId("inputs").disabled = true;
@@ -597,8 +616,7 @@ async function start() {
     if (!config.references.length) throw new Error("No reference cohorts are available.");
     const groups = new Map();
     for (const r of config.references) {
-      const category = r.experimental ? "Exploratory cancer cohorts" :
-        ["procan", "ccle"].includes(r.id) ? "Cell lines" : "Tumors";
+      const category = BBData.group(r.id);
       if (!groups.has(category)) {
         const group = document.createElement("optgroup");
         group.label = category;

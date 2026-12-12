@@ -15,30 +15,112 @@
   const number = n => n.toLocaleString("en-US");
   const safe = str => String(str).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[ch]);
   const cache = new Map();
-  const available = new Set(["procan","ccle","fudan-icca"]);
+  const bundled = new Set(["procan","ccle","fudan-icca"]);
+  const period = 300000;
+  const bucket = () => Math.floor(Date.now()/period);
+  const localFile = path => fetch("./static/"+path, {mode:"same-origin",redirect:"error"});
+  let currentIndex, indexBucket, lastUpdate=bucket();
   let loaded, sampleMode, rows = [], filtered = [], visible = [], pg=0, metrics=new Map(), scale=1, generation=0;
   const size = 20;
-  function fetchMetrics(cohort) {
-    if(!available.has(cohort)) return Promise.resolve(new Map());
-    if(!cache.has(cohort)){
-      const p=fetch("./static/oof-"+cohort+".tsv").then(async res=>{
-        if(!res.ok) throw Error("Unable to load the performance table.");
-        const lines=(await res.text()).trim().split(/\r?\n/);
-        if(lines.shift()!=="gene_id\tn\tpearson_r\tq2\tsymbol") throw Error("Unexpected performance table.");
-        const result=new Map();
-        for(const line of lines){
-          const [id,n,r,q2,symbol]=line.split("\t");
-          if(!id || !r || !n || !Number.isFinite(+r) || !(+n>0) || Math.abs(+r)>1 || result.has(id))
-            throw Error("Invalid validation data.");
-          result.set(id,{symbol,n:+n,r:+r,q2:q2 && Number.isFinite(+q2) ? +q2 : null});
-        }
-        return result;
-      }).catch(err=>{cache.delete(cohort);throw err;});
-      cache.set(cohort,p);
-    }
-    return cache.get(cohort);
+  // Only the hosted page includes transport.js. Local sessions read same-origin files.
+  async function readIndex(key) {
+    const response=await (window.BBPublic ? BBPublic.validationIndex(key) :
+      localFile("validation/index.json?v="+key));
+    if(!response.ok) throw Error("Validation status unavailable.");
+    const index=await response.json();
+    if(index.version!==1 || !index.cohorts) throw Error("Invalid validation index.");
+    return index.cohorts;
   }
-  window.BBData = {references:()=>config?.references||[],metrics:fetchMetrics};
+  async function validationStatus(cohort) {
+    if(bundled.has(cohort)) return {status:"complete"};
+    if(!config?.references.some(r=>r.id===cohort) || !/^[a-z0-9][a-z0-9_-]*$/.test(cohort))
+      return {status:"unavailable"};
+    const key=bucket();
+    if(indexBucket!==key){
+      indexBucket=key;
+      currentIndex=readIndex(key);
+    }
+    const entry=(await currentIndex)[cohort];
+    if(entry?.status==="queued" || entry?.status==="running") return {status:entry.status};
+    if(entry?.status!=="complete") return {status:"unavailable"};
+    if(!/^[a-f0-9]{64}$/.test(entry.sha256) ||
+       !Number.isInteger(entry.n_scored) || entry.n_scored<=0 ||
+       !Number.isInteger(entry.n_targets) || entry.n_targets<=0)
+      throw Error("Incomplete validation metadata.");
+    return entry;
+  }
+  async function readTable(cohort,digest) {
+    const response=await (!digest ? localFile("oof-"+cohort+".tsv") :
+      window.BBPublic ? BBPublic.validationTable(cohort,digest) :
+      localFile("validation/"+cohort+".tsv?sha="+digest));
+    if(!response.ok) throw Error("Validation table unavailable.");
+    const buffer=await response.arrayBuffer();
+    if(digest){
+      const sha=await crypto.subtle.digest("SHA-256",buffer);
+      const hex=Array.from(new Uint8Array(sha),b=>b.toString(16).padStart(2,"0")).join("");
+      if(hex!==digest) throw Error("Incorrect validation file.");
+    }
+    const lines=new TextDecoder().decode(buffer).trimEnd().split(/\r?\n/);
+    if(lines.shift()!=="gene_id\tn\tpearson_r\tq2\tsymbol") throw Error("Unexpected performance table.");
+    const result=new Map();
+    for(const line of lines){
+      const [id,n,r,q2,symbol]=line.split("\t");
+      if(!id || !r || !Number.isFinite(+r) || !Number.isInteger(+n) || !(+n>0) || Math.abs(+r)>1 || result.has(id))
+        throw Error("Invalid validation data.");
+      result.set(id,{symbol,n:+n,r:+r,q2:q2 && Number.isFinite(+q2) ? +q2 : null});
+    }
+    return result;
+  }
+  async function performanceFor(cohort) {
+    try {
+      const info=await validationStatus(cohort);
+      if(info.status!=="complete"){
+        cache.delete(cohort);
+        return {...info,metrics:new Map()};
+      }
+      const digest=info.sha256;
+      if(!cache.has(cohort) || cache.get(cohort).digest!==digest){
+        const promise=readTable(cohort,digest).catch(err=>{
+          if(cache.get(cohort)?.promise===promise) cache.delete(cohort);
+          throw err;
+        });
+        cache.set(cohort,{digest,promise});
+      }
+      const scores=await cache.get(cohort).promise;
+      if(!scores.size || (digest && scores.size!==info.n_scored)) throw Error("Incomplete validation table.");
+      return {status:"complete",metrics:scores};
+    } catch {
+      return {status:"unavailable",failed:true,metrics:new Map()};
+    }
+  }
+  function describe(info) {
+    if(info.status==="complete") return "Tenfold OOF validation complete.";
+    if(info.status==="queued") return "Tenfold OOF validation queued.";
+    if(info.status==="running") return "Tenfold OOF validation in progress.";
+    return info.failed ? "Tenfold OOF data could not be verified." : "Tenfold OOF validation unavailable.";
+  }
+  function group(cohort) {
+    if(!bundled.has(cohort)) return "Additional references";
+    return cohort==="fudan-icca" ? "Tumors" : "Cell lines";
+  }
+  function caution(reference) {
+    return reference && reference.samples<60 ?
+      " Small reference cohort (n = "+number(reference.samples)+"). Correlations may be unstable." : "";
+  }
+  function refreshValidation(){
+    if(document.hidden || lastUpdate===bucket())return;
+    lastUpdate=bucket();
+    window.dispatchEvent(new Event("bb-validation-refresh"));
+  }
+  document.addEventListener("visibilitychange",refreshValidation);
+  window.addEventListener("pageshow",refreshValidation);
+  setInterval(refreshValidation,period);
+  window.BBData = {
+    references:()=>config?.references||[], group, caution, bundled:id=>bundled.has(id),
+    performance:performanceFor, describe,
+    metrics:async cohort=>(await performanceFor(cohort)).metrics,
+    retry:()=>{indexBucket=undefined; window.dispatchEvent(new Event("bb-validation-refresh"));}
+  };
   function lookup(cohort,gene) {
     if(window.BBPerformance) window.BBPerformance.open(cohort,gene);
   }
@@ -58,13 +140,14 @@
     b.onclick=()=>lookup(cohort,row.id);
     return b;
   }
-  function explain(failed=false) {
+  function explain(info) {
     const note=$("oof-note");
     const known=rows.filter(row=>metrics.has(row.id)).length;
-    note.textContent=failed ? "Performance table unavailable. Reload to retry." :
-      !available.has(loaded.reference) ? "Exploratory reference. Tenfold OOF performance has not been evaluated for this panel." :
-      "OOF r is the Pearson correlation across held-out samples in this reference using tenfold cross-validation. Accuracy in a new cohort may differ." +
-      (known<rows.length ? " A dash indicates no matched estimate." : "");
+    note.textContent=describe(info)+(info.status==="complete" ?
+      " OOF r compares predictions with measured protein abundance across held-out samples within this reference. Accuracy in other cohorts may differ." +
+      (known<rows.length ? " A dash indicates no matched estimate." : "") :
+      " Dashes indicate missing estimates. Only complete within-reference results are shown. Treat these predictions as exploratory.")+
+      caution(config.references.find(r=>r.id===loaded.reference));
   }
   function color(v) {
     if(!Number.isFinite(v)) return ["#e5eaec","#637782"];
@@ -190,7 +273,7 @@
     const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>';
     const ref=config.references.find(r=>r.id===loaded.reference);
     const parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" font-family="Arial, sans-serif">',
-      rect(0,0,width,height,"white"),text(19,26,"BulkBridge · "+ref.name+" · "+names.length+" samples","start",700,"#193247",16),
+      rect(0,0,width,height,"white"),text(19,26,"BulkBridge · "+(ref?.name||loaded.reference)+" · "+names.length+" samples","start",700,"#193247",16),
       text(19,48,modeText()),text(19,76,"Protein","start",700),text(left-43,76,"OOF r","middle",700)];
     names.forEach((n,j)=>parts.push(text(left+cell*(j+.5),76,n,"middle",700)));
     visible.forEach((r,i)=>{
@@ -217,7 +300,6 @@
   }
   function mount(data){
     clear();
-    const active=++generation;
     loaded=data;
     const multiple=data.samples.length>1;
     $("bb-views").hidden=!multiple;
@@ -238,14 +320,27 @@
     choose(!multiple);
     rescale();
     sortAndFilter();
-    fetchMetrics(data.reference).then(m=>{
-      if(active!==generation)return;
-      metrics=m;
-      $("heat-order").querySelector('[value="oof"]').disabled=!m.size;
-      explain();
-      refreshTable();render();
-    }).catch(()=>{if(active===generation)explain(true);});
+    loadScores();
   }
+  async function loadScores(){
+    const active=++generation;
+    const info=await performanceFor(loaded.reference);
+    if(active!==generation)return;
+    const changed=metrics!==info.metrics;
+    metrics=info.metrics;
+    explain(info);
+    if(!changed)return;
+    const order=$("heat-order");
+    order.querySelector('[value="oof"]').disabled=!metrics.size;
+    refreshTable();
+    if(order.value==="oof"){
+      if(!metrics.size)order.value="variation";
+      sortAndFilter();
+    } else render();
+  }
+  window.addEventListener("bb-validation-refresh",()=>{
+    if(loaded && !bundled.has(loaded.reference))loadScores();
+  });
   function refreshTable(){
     $("scores").querySelectorAll("[data-target]").forEach(cell=>cell.replaceChildren(metricButton({id:cell.dataset.target,symbol:cell.dataset.symbol})));
   }

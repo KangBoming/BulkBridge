@@ -6,15 +6,69 @@ const utf = new TextEncoder();
 const noGPU = "Cannot reach the research GPU. Recheck the connection in a moment.";
 const endpoints = new Map();
 const connecting = new Map();
-const experimentalReferences = new Set();
+const directoryRoot = "https://kangboming.github.io/BulkBridge/";
+const originalReferences = new Set(["procan", "ccle", "fudan-icca"]);
+const referenceServices = new Map();
 
 function referenceService(cohort) {
-  return experimentalReferences.has(cohort) || /^(cptac-.+|tcga-brca|beat-aml)$/.test(cohort)
-    ? "clinical" : "endpoint";
+  if (originalReferences.has(cohort)) return "endpoint";
+  return referenceServices.get(cohort) || "clinical";
+}
+
+// Public reference files never carry job IDs, uploaded data or sample names.
+function directoryFile(path) {
+  return fetch(directoryRoot + path, {
+    credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+    signal: AbortSignal.timeout(10000)
+  });
+}
+
+window.BBPublic = {
+  validationIndex(bucket) {
+    return directoryFile("validation/index.json?v=" + bucket);
+  },
+  validationTable(cohort, digest) {
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(cohort) || !/^[a-f0-9]{64}$/.test(digest))
+      throw Error("Invalid validation file.");
+    return directoryFile("validation/" + cohort + ".tsv?sha=" + digest);
+  }
+};
+
+async function parseDirectory(response) {
+  const invalid = "The reference directory is unavailable.";
+  if (!response.ok) throw Error(invalid);
+  const catalog = await response.json();
+  if (!Array.isArray(catalog.references) ||
+      !["max_samples","max_targets","max_mb","min_genes"].every(key => Number.isInteger(catalog[key]) && catalog[key] > 0))
+    throw Error(invalid);
+  const services = new Map();
+  for (const ref of catalog.references) {
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(ref.id) || services.has(ref.id) ||
+        !ref.name || !(ref.samples > 0) || !(ref.rank > 0) || !Array.isArray(ref.targets) || !ref.targets.length)
+      throw Error(invalid);
+    if (catalog.targetIndex)
+      ref.targets = ref.targets.map(t => Number.isInteger(t) ? catalog.targetIndex[t] : t);
+    if (!ref.targets.every(t => /^ENSG\d{11}$/.test(t?.id) && typeof t.symbol === "string"))
+      throw Error(invalid);
+    services.set(ref.id, ref.service === "extension" ? "extension" : "clinical");
+  }
+  if (![...originalReferences].every(id => services.has(id))) throw Error(invalid);
+  delete catalog.targetIndex;
+  referenceServices.clear();
+  for (const [id, service] of services) referenceServices.set(id, service);
+  return catalog;
+}
+
+async function readDirectory() {
+  try {
+    return await parseDirectory(await directoryFile("catalog.json?v=" + Math.floor(Date.now()/300000)));
+  } catch {
+    return parseDirectory(await fetch("./catalog.json", {mode:"same-origin", redirect:"error"}));
+  }
 }
 
 async function discover(service) {
-  const address = "https://kangboming.github.io/BulkBridge/" + service + ".json";
+  const address = directoryRoot + service + ".json";
   const response = await fetch(address + "?check=" + Math.floor(Date.now()/30000), {
     cache:"no-store", credentials:"omit", referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000)
   });
@@ -86,19 +140,7 @@ async function gpuCall(url, op, id, form) {
 }
 
 async function routeRequest(url, options = {}) {
-  if (url === "./api/config") {
-    const response = await fetch("./catalog.json?v=18-refs");
-    if (!response.ok) throw Error("The reference directory is unavailable.");
-    const catalog = await response.json();
-    experimentalReferences.clear();
-    for (const ref of catalog.references) {
-      if (!ref.experimental) continue;
-      experimentalReferences.add(ref.id);
-      if (catalog.targetIndex) ref.targets = ref.targets.map(i => catalog.targetIndex[i]);
-    }
-    delete catalog.targetIndex;
-    return Response.json(catalog);
-  }
+  if (url === "./api/config") return Response.json(await readDirectory());
   if (url === "./api/jobs") {
     const service = referenceService(options.body.get("reference"));
     const endpoint = await endpointFor(service);
@@ -106,7 +148,8 @@ async function routeRequest(url, options = {}) {
   }
   if (url.startsWith("./api/jobs/")) {
     const id = url.split("/").pop();
-    const service = id.startsWith("c1a55e01") ? "clinical" : "endpoint";
+    const service = id.startsWith("bbc0ffee") ? "extension" :
+      id.startsWith("c1a55e01") ? "clinical" : "endpoint";
     const endpoint = await endpointFor(service, options.refresh);
     if (options.method==="DELETE") return gpuCall(endpoint, "delete", id);
     try {

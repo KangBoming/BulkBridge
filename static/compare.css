@@ -37,7 +37,9 @@
 #heat-count { margin-right:auto; }
 #heat-exports { display:flex; flex-wrap:wrap; gap:8px 20px; }
 #oof-note { font-size:.86rem; }
-#explore-note { margin-top:9px; color:#905328; font-size:.88rem; }
+#explore-note { margin-top:9px; color:var(--muted); font-size:.88rem; }
+#explore-note[data-validation="complete"] { color:#095e64; }
+#explore-note[data-validation="unavailable"] { color:#905328; }
 @media(max-width:820px) {
   .bb-tools { grid-template-columns:1fr 1fr; }
   header nav { flex-wrap:wrap; padding-block:12px; }

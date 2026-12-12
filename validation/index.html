@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Reference status · BulkBridge</title>
+  <style>
+    * { box-sizing:border-box }
+    :root {
+      --ink:#162f40; --muted:#566d7c; --line:#dce4e8; --teal:#086d71; --soft:#e7f4f3;
+      font:16px/1.5 Inter,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); background:#f5f8fa;
+    }
+    body,h1,p { margin:0 }
+    [hidden] { display:none!important }
+    .wrap { width:min(1080px,92%); margin:auto }
+    .split,nav,nav div,.brand,.filters,.folds { display:flex; align-items:center; gap:14px }
+    .split,nav { justify-content:space-between; flex-wrap:wrap }
+    header { background:#fff; border-bottom:1px solid var(--line) }
+    nav { min-height:74px; padding:14px 0 }
+    nav div { gap:22px; flex-wrap:wrap }
+    a,button { cursor:pointer; color:var(--teal); text-decoration:none; font-weight:600; font-size:.93rem }
+    a:hover,button:hover { text-decoration:underline; text-underline-offset:4px }
+    .brand { font-size:1.43rem; font-weight:700; letter-spacing:-.045em; gap:10px; color:var(--ink) }
+    .brand svg { width:37px; height:37px }
+    .brand:hover { text-decoration:none }
+    h1 { margin:32px 0 10px; font-size:clamp(2rem,3.5vw,2.68rem); letter-spacing:-.043em; line-height:1.16; font-weight:650 }
+    p { color:var(--muted) }
+    #summary { font-size:1.05rem }
+    .panel { margin:24px 0 16px; border:1px solid var(--line); background:#fff; border-radius:18px; box-shadow:0 5px 22px #1c415109 }
+    .toolbar { padding:20px 24px }
+    .filters { flex-wrap:wrap; gap:12px 18px }
+    label { display:flex; align-items:center; gap:8px; font-size:.92rem; font-weight:600 }
+    select,input,button { font-family:inherit; font-size:.92rem; color:inherit }
+    input[type=search],select { background:#fff; min-height:40px; border:1px solid #b6c7ce; border-radius:8px; padding:7px 10px; min-width:0 }
+    input[type=checkbox] { width:17px; height:17px; accent-color:var(--teal); margin:0 }
+    :focus-visible { outline:3px solid #74bdbb; outline-offset:3px }
+    .toolbar input[type=search] { width:min(100%,244px) }
+    table { width:100%; border-spacing:0; font-size:.92rem; font-variant-numeric:tabular-nums }
+    td,th { text-align:left; border-top:1px solid #e5ecef; padding:15px 12px }
+    th:first-child { padding-left:24px }
+    th:last-child,td:last-child { padding-right:24px }
+    tbody th { overflow-wrap:anywhere; font-weight:600 }
+    thead th { background:#f3f7f9; font-size:.89rem; font-weight:600; color:#47606f }
+    tbody tr:hover { background:#f8fbfc }
+    .numeric { text-align:right }
+    .badge { display:inline-block; padding:3px 9px; border-radius:6px; color:#526978; background:#edf2f5; font-size:.88rem; font-weight:600 }
+    .complete { --fill:#258887 }
+    .running { --fill:#4f83a8 }
+    .queued { --fill:#d48454 }
+    .complete .badge { background:var(--soft); color:#076264 }
+    .running .badge { background:#eaf2fb; color:#2b618e }
+    .queued .badge { background:#fdf0e5; color:#945225 }
+    .folds { gap:9px; white-space:nowrap }
+    .meter { display:flex; width:70px; height:11px; gap:2px }
+    .meter i { flex:1; background:#e1e9ed; border-radius:1px }
+    .meter i.done { background:var(--fill,#708897) }
+    .open { color:var(--teal); font-weight:600 }
+    .open::before { display:inline-block; width:7px; height:7px; border-radius:50%; background:#15816f; content:""; margin-right:7px; vertical-align:2px }
+    .muted { color:var(--muted) }
+    .footer { padding:14px 24px; border-top:1px solid var(--line); font-size:.9rem; color:var(--muted) }
+    .footer button { background:none; border:0; padding:0; color:var(--teal) }
+    .footer button:disabled { opacity:.55; cursor:wait }
+    .caption { font-size:.91rem; max-width:98ch; padding-bottom:34px }
+    .caption strong { color:var(--ink) }
+    @media(max-width:950px) {
+      .meter { display:none }
+      td,th { padding:14px 8px }
+      .toolbar,.footer { padding:16px }
+      th:first-child { padding-left:16px }
+      th:last-child,td:last-child { padding-right:16px }
+    }
+    @media(max-width:760px) {
+      nav { justify-content:center }
+      nav div { justify-content:center; gap:10px 18px }
+      .filters { flex:1 1 100%; justify-content:space-between }
+      input[type=search],select { font-size:1rem }
+      .toolbar input[type=search] { width:100% }
+      .toolbar,.footer { gap:12px }
+      table,tbody { display:block }
+      thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+      tbody tr { display:grid; grid-template-columns:repeat(3,1fr); gap:12px 5px; padding:15px; border-top:1px solid var(--line) }
+      tbody th:first-child { grid-column:1/-1; padding:0; font-size:1.03rem }
+      td,th,td:last-child { border:0; padding:0 }
+      td,.numeric { text-align:left }
+      td::before { content:attr(data-label); display:block; color:var(--muted); font-size:.875rem; margin-bottom:4px }
+      .badge { padding:0 3px; font-size:.875rem }
+      .folds { line-height:1.5 }
+      .score { grid-area:2/3 }
+      .open::before { display:none }
+    }
+    @media(max-width:410px) {
+      .filters label { width:100%; justify-content:flex-start }
+      select { flex:1 }
+      tbody tr { grid-template-columns:1.1fr .85fr 1fr; padding:13px 10px }
+      .footer { font-size:.875rem }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a href="../" class="brand" aria-label="BulkBridge home">
+        <svg viewBox="0 0 40 38" aria-hidden="true">
+          <g fill="none" stroke-width="4.5" stroke-linecap="round">
+            <path stroke="#126f79" d="M4 30V16m8 11V8m8 16V5m8 23V11m8 21V18"/>
+            <path stroke="#e48154" d="M4 8v1m8 24v1m8-3v1m8 2v.5M36 9v1"/>
+          </g>
+        </svg>BulkBridge
+      </a>
+      <div>
+        <a id="performance" href="../#performance" hidden>Protein performance</a>
+        <a href="../">Back to predictor</a>
+      </div>
+    </nav>
+  </header>
+  <main class="wrap">
+    <h1>Reference status</h1>
+    <p id="summary">Track tenfold cross-validation and prediction availability by reference cohort.</p>
+    <noscript>Enable JavaScript to load reference status.</noscript>
+    <section class="panel" aria-label="Reference cohorts">
+      <div class="toolbar split" id="controls" hidden>
+        <div class="filters">
+          <label>Validation<select id="status"></select></label>
+          <label><input id="online" type="checkbox">Open for prediction</label>
+        </div>
+        <input id="search" type="search" placeholder="Search references" aria-label="Search references" autocomplete="off">
+      </div>
+      <table id="table" aria-label="Validation progress and prediction availability" hidden>
+        <thead><tr>
+          <th scope="col">Reference</th><th scope="col" class="numeric">Profiles</th>
+          <th scope="col" class="numeric">Proteins</th><th scope="col">Validation</th>
+          <th scope="col">Folds</th><th scope="col" class="numeric">Scored</th><th scope="col">Prediction</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="footer split">
+        <span role="status" id="message">Loading reference status…</span>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+    </section>
+    <p class="caption"><strong>Proteins</strong> counts targets in the inference panel. <strong>Scored</strong> counts proteins with an out-of-fold Pearson correlation after all ten folds are complete.
+      The two panels can differ for the original three references. These correlations describe performance within each reference and may differ in a new cohort.
+      <strong>Open</strong> means the reference is available in the predictor. Check GPU availability there before submitting a job.</p>
+  </main>
+  <script>
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const names = {complete:"Complete", running:"Running", queued:"Queued", unavailable:"Unavailable"};
+    const fmt = n => Number.isInteger(n) && n >= 0 ? n.toLocaleString("en-US") : "–";
+    const period = 300000;
+    const bucket = () => Math.floor(Date.now() / period);
+    let last = -1, entries = [];
+    function field(row, label, value, style = "") {
+      const cell = row.insertCell();
+      cell.dataset.label = label;
+      cell.className = style;
+      cell.textContent = value;
+      return cell;
+    }
+    function render() {
+      const search = $("search").value.trim().toLowerCase();
+      const rows = $("rows");
+      rows.replaceChildren();
+      for (const ref of entries) {
+        if ($("status").value && $("status").value !== ref.status) continue;
+        if ($("online").checked && !ref.online) continue;
+        if (!(ref.name + " " + ref.id).toLowerCase().includes(search)) continue;
+        const row = rows.insertRow();
+        row.className = ref.status;
+        const title = document.createElement("th");
+        title.scope = "row";
+        title.textContent = ref.name;
+        row.append(title);
+        field(row, "Profiles", fmt(ref.n_profiles), "numeric");
+        field(row, "Proteins", fmt(ref.n_targets), "numeric");
+        const state = document.createElement("span");
+        state.className = "badge";
+        state.textContent = names[ref.status];
+        field(row, "Validation", "").append(state);
+        const folds = document.createElement("span");
+        folds.className = "folds";
+        if (ref.folds != null) {
+          const meter = document.createElement("span");
+          meter.className = "meter";
+          meter.setAttribute("aria-hidden", "true");
+          for (let i = 0; i < 10; i++) {
+            const part = document.createElement("i");
+            if (i < ref.folds) part.className = "done";
+            meter.append(part);
+          }
+          folds.append(meter, ref.folds + "/10");
+        } else folds.textContent = "–";
+        field(row, "Folds", "").append(folds);
+        field(row, "Scored", ref.status === "complete" ? fmt(ref.n_scored) : "–", "numeric score");
+        field(row, "Prediction", ref.online ? "Open" : "Not open", ref.online ? "open" : "muted");
+      }
+      const n = rows.rows.length;
+      $("table").hidden = !n;
+      $("message").textContent = (n ? "Showing " + n + " of " + entries.length + " references" : "No matching references") +
+        " · Updates every 5 min";
+    }
+    function normalize([id, item]) {
+      const name = typeof item.name === "string" && item.name.trim() || id;
+      const folds = Number.isInteger(item.folds_done) && item.folds_done >= 0 && item.folds_done <= 10 ?
+        item.folds_done : null;
+      let status = Object.hasOwn(names, item.status) ? item.status : "unavailable";
+      if (status === "complete" && folds !== 10) status = "unavailable";
+      return {...item, id, name, status, folds, online:item.online === true};
+    }
+    async function update(force = false) {
+      if ($("refresh").disabled || (!force && (document.hidden || last === bucket()))) return;
+      $("refresh").disabled = true;
+      last = bucket();
+      try {
+        const response = await fetch("./index.json?v=" + last, {
+          mode:"same-origin", redirect:"error", credentials:"omit", cache:"no-cache", signal:AbortSignal.timeout(12000)
+        });
+        if (!response.ok) throw Error();
+        const index = await response.json();
+        if (index.version !== 1 || !index.cohorts || Array.isArray(index.cohorts)) throw Error();
+        entries = Object.entries(index.cohorts).map(normalize);
+        if (!entries.length) throw Error();
+        const tally = state => entries.filter(ref => ref.status === state).length;
+        const open = entries.filter(ref => ref.online).length;
+        $("summary").textContent = tally("complete") + " of " + entries.length +
+          " references have completed tenfold cross-validation. " + open + " are open for prediction.";
+        $("performance").hidden = !entries.some(ref => ref.online && ref.status === "complete");
+        const previous = $("status").value;
+        $("status").replaceChildren(new Option("All (" + entries.length + ")", ""));
+        for (const [key, label] of Object.entries(names))
+          $("status").add(new Option(label + " (" + tally(key) + ")", key));
+        $("status").value = previous;
+        $("controls").hidden = false;
+        render();
+      } catch {
+        $("summary").textContent = "Track tenfold cross-validation and prediction availability by reference cohort.";
+        $("table").hidden = $("controls").hidden = $("performance").hidden = true;
+        $("rows").replaceChildren();
+        $("message").textContent = "Reference status is temporarily unavailable. Refresh to retry.";
+      } finally {
+        $("refresh").disabled = false;
+      }
+    }
+    $("search").oninput = $("online").onchange = $("status").onchange = render;
+    $("refresh").onclick = () => update(true);
+    document.addEventListener("visibilitychange", () => update());
+    window.addEventListener("pageshow", () => update());
+    setInterval(update, period);
+    update(true);
+  </script>
+</body>
+</html>
