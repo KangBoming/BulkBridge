@@ -1,6 +1,6 @@
 # Predict proteins in your browser
 
-Select a paired reference, upload one or more human bulk RNA-seq profiles and download predicted protein z scores. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
+Select a paired reference, upload one or more human bulk RNA-seq profiles and download predicted protein z scores. [Try the sample comparison](https://kangboming.github.io/BulkBridge/#example) or [look up a protein](https://kangboming.github.io/BulkBridge/#performance) without an upload. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
 
 ## Use the shared research GPU
 
@@ -11,8 +11,10 @@ Select a paired reference, upload one or more human bulk RNA-seq profiles and do
 | Paired reference | Reference samples | Full panel |
 | --- | ---: | ---: |
 | ProCan | 944 cell lines | 4,145 proteins |
-| CCLE | 374 cell lines | 7,895 proteins |
+| CCLE | 374 profiles from 367 cell lines | 7,895 proteins |
 | Fudan iCCA | 208 tumors | 5,639 proteins |
+
+The three references above have [per-protein tenfold scores](../benchmarks/per-protein/). The shared web app also offers [15 exploratory cancer references](exploratory-references.md). These panels have undergone input and inference checks. Their predictive accuracy with this model has yet to be evaluated. The precomputed examples use the three benchmarked studies.
 
 Choose **Selected proteins** for 1–32 targets, or **Full panel** for all eligible proteins in the chosen reference. Each protein uses its own measured reference data. Coverage varies across references and is smaller than the complete human proteome. A full panel can take several hours. The service has separate queues for selected and full-panel jobs on the shared research GPU.
 
@@ -91,8 +93,30 @@ Each job accepts up to 16 MiB and 32 profiles. For larger batches, use the [comm
 
 ## Interpret and export results
 
-[![BulkBridge results for two synthetic queries, with relative abundance and a TSV download.](../assets/browser-results.png)](../assets/browser-results.png)
+[![Comparing two synthetic samples and inspecting per-protein OOF accuracy.](../assets/browser-heatmap.png)](../assets/browser-heatmap.png)
 
 Each protein has its own reference distribution. A predicted z score of +1 is one standard deviation above that protein’s reference mean. Compare the same protein across samples using one reference. Scores from different references can have different biological and assay baselines.
+
+### Compare samples
+
+Upload at least two profiles in one matrix. **Compare samples** displays one row per protein and one column per sample. The rows with the largest difference between maximum and minimum prediction appear first. Search by gene symbol or Ensembl ID, change the order or choose a fixed color scale. The scale applies to the full submitted panel, including proteins on other pages. Clipping affects only the colors.
+
+| Show values as | Interpretation |
+| --- | --- |
+| Reference z score | Relative abundance on the model’s original scale |
+| Center on sample mean | Subtract each protein’s mean prediction across the uploaded samples |
+| Subtract a specified sample | Subtract that sample’s score from every score for the same protein |
+
+For example, a control score of −0.4 and a treated score of +0.7 give a difference of +1.1 reference standard deviations when the control is selected. This difference describes the model estimates. It does not provide a fold change or test of statistical significance. Use comparable RNA-seq protocols and the same reference for all samples in a comparison.
+
+**Matrix TSV** saves the current scale for all matching proteins across all pages. **Heatmap SVG** saves the page on screen. **Download full TSV** always saves original reference z scores. **Single sample** gives the individual profile view.
+
+### Look up model performance
+
+Open **Protein performance** without an upload, or select a protein’s **OOF r** in either result view. For each gene, Pearson *r* compares measured and predicted protein levels across held-out identities pooled from ten folds of the selected study. The table reports the number of distinct evaluable cell lines or patients. Its TSV includes Q² when available.
+
+A dash indicates unavailable data. Proteins labeled **OOF only** met the criteria for a held-out evaluation but cannot be predicted using the full reference. Review [how the metrics are computed](../benchmarks/per-protein/) before applying them to new cohorts. The scores describe within-study performance and do not measure the confidence of a particular prediction.
+
+### Local job management
 
 The local app serializes jobs by default. Use `--separate-full-queue` only on a GPU with enough memory for two simultaneous workers. The app releases each CUDA context and cleans up temporary query files after the run. **Cancel job** stops a pending or running prediction. **Delete results** removes completed results immediately. Downloads already saved on your computer are unaffected.

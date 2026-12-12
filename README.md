@@ -29,6 +29,8 @@
 | Goal | Guide |
 | :--- | :--- |
 | Predict proteins online with a new RNA matrix | [Open the web app](https://kangboming.github.io/BulkBridge/) · [Input guide](docs/browser.md) |
+| Compare samples and export a heatmap | [Try a heatmap](https://kangboming.github.io/BulkBridge/#example) · [Results guide](docs/browser.md#interpret-and-export-results) |
+| Look up a protein’s tenfold OOF Pearson correlation | [Search proteins](https://kangboming.github.io/BulkBridge/#performance) · [Per-protein scores](benchmarks/per-protein/) · [Download TSV](https://raw.githubusercontent.com/KangBoming/BulkBridge/main/benchmarks/per-protein/per-protein-oof.tsv) |
 | Process RNA on your own GPU | [Run the local browser app](docs/browser.md#prepare-a-reference-once) |
 | Predict proteins for a new study or a full target panel | [Prepare inputs and run inference](docs/inference.md) |
 | Reproduce the tenfold evaluation | [Training tutorial](docs/training.md) · [Fold assignments](benchmarks/) · [Scoring](docs/evaluation.md) |
@@ -41,7 +43,7 @@ python -m pip install -e '.[web,data,predict]'
 
 The [web app](https://kangboming.github.io/BulkBridge/) runs on a shared research GPU. Select **Load example** and **Run prediction** to try the full workflow without installing software. **View example results** opens precomputed predictions even when the GPU is unavailable. Use only public, non-sensitive research data that you have permission to submit.
 
-**Human bulk RNA-seq only.** The app accepts raw gene counts, TPM, ln(1 + TPM), log₂(1 + TPM), RPKM and FPKM. Microarray intensities are unsupported. Choose 1–32 proteins or the full reference panel of 4,145 ProCan, 7,895 CCLE or 5,639 Fudan iCCA proteins. Save your private job link and download results within 24 hours of completion. See the [RNA-seq input guide](docs/browser.md#prepare-rna-seq-input) for normalization and coverage requirements.
+**Human bulk RNA-seq only.** The app accepts raw gene counts, TPM, ln(1 + TPM), log₂(1 + TPM), RPKM and FPKM. Microarray intensities are unsupported. Choose 1–32 proteins or the full panel of the selected reference. The web app offers three benchmarked references and [15 exploratory cancer references](docs/exploratory-references.md). Save your private job link and download results within 24 hours of completion. See the [RNA-seq input guide](docs/browser.md#prepare-rna-seq-input) for normalization and coverage requirements.
 
 For local prediction, install the [BulkFormer and TabPFN checkpoints and GPU dependencies](docs/inference.md#installation-and-weights). Both interfaces accept CSV and TSV matrices, display relative abundance by sample and export selected predictions.
 
@@ -50,7 +52,7 @@ For local prediction, install the [BulkFormer and TabPFN checkpoints and GPU dep
 
 [![Local BulkBridge browser interface with RNA upload, reference selection and protein search.](assets/browser-setup.png)](docs/browser.md)
 
-[![Protein z scores for a synthetic example using the ProCan reference.](assets/browser-results.png)](docs/browser.md#interpret-and-export-results)
+[![Compare two synthetic samples on the ProCan scale, with a tenfold OOF Pearson correlation for each protein.](assets/browser-heatmap.png)](https://kangboming.github.io/BulkBridge/#example)
 
 </details>
 
@@ -79,6 +81,10 @@ Each reference is fitted independently. Select a cohort that reflects the query 
 | [ProCan](https://doi.org/10.1016/j.ccell.2022.06.010) | 944 cancer cell lines | 944 | 192 | 4,145 |
 | [CCLE](https://doi.org/10.1016/j.cell.2019.12.023) | 367 cancer cell lines | 374 | 192 | 7,895 |
 | [Fudan iCCA](https://doi.org/10.1016/j.ccell.2021.12.006) | 208 intrahepatic cholangiocarcinomas | 208 | 186 | 5,639 |
+
+For a single gene, open **Protein performance** in the web app. The [17,759 held-out estimates](benchmarks/per-protein/) measure how well BulkBridge tracks each protein across samples in its own study. Transfer to a different cohort can give different results.
+
+The web app also offers [15 exploratory patient references](docs/exploratory-references.md) from CPTAC, TCGA and Beat AML. Each has its own RNA projection and protein scale. Tenfold performance with BulkFormer-147M is unavailable for these additional panels.
 
 The counts above use the full paired reference and its coverage criteria. The benchmark below uses the common scoring panel from ten held-out folds. Protein eligibility can differ between these settings.
 

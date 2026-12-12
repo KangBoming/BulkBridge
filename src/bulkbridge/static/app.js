@@ -12,8 +12,11 @@ let currentJob;
 let activeOption = -1;
 let pollTimer;
 let viewId = 0;
+let availabilityCheck = 0;
 const pageSize = 20;
-const jobId = /^[A-Za-z0-9_-]{32}$/;
+// A hosted page must never fall back to plaintext uploads if its transport fails to load.
+const hosted = Boolean(byId("demo") || document.querySelector('script[src*="/transport.js"]'));
+const jobId = hosted ? /^[0-9a-f]{64}$/ : /^[A-Za-z0-9_-]{32}$/;
 
 function announce(text = "") {
   byId("notice").textContent = text;
@@ -29,7 +32,8 @@ function element(tag, text, className = "") {
 }
 
 async function request(url, options = {}) {
-  const response = await fetch(url, {...options, mode: "same-origin", credentials: "same-origin", redirect: "error"});
+  const response = hosted ? await routeRequest(url, options) :
+    await fetch(url, {...options, mode: "same-origin", credentials: "same-origin", redirect: "error"});
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const message = typeof body.detail === "string" ? body.detail : "Request failed (" + response.status + ").";
@@ -111,9 +115,14 @@ function drawSelected() {
 
 function selectReference() {
   reference = config.references.find((item) => item.id === byId("reference").value);
+  byId("reference").title = reference.name;
   byId("reference-note").textContent = count(reference.samples) + " profiles · " +
     count(reference.targets.length) + " proteins · " + reference.rank + " RNA components";
   selected.clear();
+  byId("explore-note").hidden = !reference.experimental;
+  byId("explore-note").textContent = reference.experimental ?
+    reference.name + " is an exploratory reference. Tenfold OOF performance has not been evaluated. Use this panel only for research in the corresponding cancer type." : "";
+  if (hosted) byId("demo").hidden = Boolean(reference.experimental);
   const targetCount = Math.min(config.max_targets, 4);
   for (const symbol of ["LGALS1", "CFL1", "VIM", "TPM1", "MTAP", "PRKAR1A"]) {
     if (selected.size === targetCount) break;
@@ -201,7 +210,7 @@ function navigateOptions(event) {
 }
 
 function displaySample(data) {
-  const index = byId("sample").selectedIndex;
+  const index = Math.max(0, byId("sample").selectedIndex);
   const results = data.results.map((target) => ({...target, value: target.values[index]}));
   results.sort((a,b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
   const extent = Math.max(1, Math.ceil(Math.max(...results.map((item) => Math.abs(item.value || 0))) * 2) / 2);
@@ -252,34 +261,40 @@ function displayRows(results, extent) {
     }
     plot.append(graph);
     const value = valid ? (n > 0 ? "+" : "") + n.toFixed(3) : "NA";
-    row.append(label, plot, element("td", value));
+    row.append(label, plot, element("td", value), BBCompare.cell(protein));
     rows.append(row);
   }
 }
 
-function displayResults(data) {
+function displayResults(data, demo = false) {
   byId("remove").close();
   byId("status").hidden = true;
   byId("prediction").hidden = true;
   byId("results").hidden = false;
+  byId("erase").hidden = demo;
+  byId("again").textContent = demo ? "Back to prediction" : "New prediction";
+  byId("result-title").textContent = demo ? "Example results" : "Predicted abundance";
   const sampleCount = data.samples.length;
-  const origin = example ? "Synthetic example · " : "";
+  const origin = demo ? "Precomputed synthetic example · " : example ? "Synthetic example · " : "";
   const source = config.references.find((item) => item.id === data.reference);
   byId("summary").textContent = origin + (source?.name || data.reference || reference.name) + " · " +
     sampleCount + (sampleCount === 1 ? " sample · " : " samples · ") + count(data.results.length) +
     (data.results.length === 1 ? " protein" : " proteins") +
-    " · Results expire 24 hours after completion";
+    (demo ? "" : " · Results expire 24 hours after completion");
   byId("result-controls").hidden = data.results.length <= pageSize;
   byId("filter").value = "";
   const samples = byId("sample");
   samples.replaceChildren(...data.samples.map((sample) => new Option(sample, sample)));
   samples.onchange = () => displaySample(data);
+  BBCompare.mount(data);
   displaySample(data);
-  byId("download-results").href = currentJob + "/predictions.tsv";
+  if (hosted) prepareDownload(data);
+  else byId("download-results").href = currentJob + "/predictions.tsv";
   byId("result-title").focus();
 }
 
 function restoreForm() {
+  BBCompare.clear();
   window.clearTimeout(pollTimer);
   viewId++;
   if (location.hash.startsWith("#job=")) history.replaceState(null, "", location.pathname + location.search);
@@ -300,14 +315,16 @@ function restoreForm() {
   byId("next").onclick = null;
   byId("sample").replaceChildren();
   byId("scores").replaceChildren();
+  if (hosted) releaseResults();
   byId("download-results").removeAttribute("href");
-  if (currentJob) setFile();
+  if (currentJob?.startsWith("./api/jobs/")) setFile();
   currentJob = null;
 }
 
 function fail(message) {
   restoreForm();
   announce(message);
+  if (config.online == null) checkAvailability();
 }
 
 function showStage(title) {
@@ -339,6 +356,14 @@ function loadPrivateLink() {
   restoreForm();
   setFile();
   if (hash.startsWith("#job=")) openJob(hash.slice(5));
+  else {
+    checkAvailability();
+    if (hash === "#performance" || (hosted && hash === "#example")) {
+      history.replaceState(null, "", location.pathname + location.search);
+      if (hash === "#performance") BBPerformance.open(reference.id);
+      else showDemo();
+    }
+  }
 }
 
 async function copyPrivateLink() {
@@ -361,9 +386,7 @@ async function updateJob(reconnect = false) {
   const view = viewId;
   byId("retry").hidden = true;
   try {
-    if (reconnect) await request("./api/config");
-    if (view !== viewId) return;
-    const response = await request(currentJob);
+    const response = await request(currentJob, hosted ? {refresh: reconnect} : {});
     const data = await response.json();
     if (view !== viewId) return;
     if (data.status === "completed") {
@@ -376,7 +399,7 @@ async function updateJob(reconnect = false) {
     }
     byId("stage").textContent = data.status === "queued" ? "Waiting in queue" : "Predicting proteins";
     byId("message").textContent = data.message || "";
-    const large = data.full_panel;
+    const large = data.full_panel ?? (data.total > config.max_targets);
     const source = config.references.find((item) => item.id === data.reference);
     byId("timing").textContent = (source ? source.name + " · " : "") +
       (large ? "Full panels may take several hours. " : "") +
@@ -432,38 +455,64 @@ async function submitPrediction() {
     openJob(job.id);
   } catch (error) {
     if (view !== viewId) return;
-    if (error.status === 503) setAvailability(false);
+    if (error.status === 503 || (hosted && !error.status)) setAvailability(false);
     fail(error.message);
   }
 }
 
 function setAvailability(online) {
   config.online = Boolean(online);
-  byId("health").textContent = online ? "Local session connected" : "Local session unavailable";
+  const offline = reference.experimental ? "GPU unavailable for this reference." :
+    "GPU unavailable. You can still view example results.";
+  byId("health").textContent = hosted ? (online ? "GPU online" : offline) :
+    (online ? "Local session connected" : "Local session unavailable");
   byId("health").classList.toggle("online", Boolean(online));
   byId("check").hidden = Boolean(online);
   byId("run").disabled = !online;
 }
 
-async function checkAvailability() {
+async function checkAvailability(refresh = false) {
+  const attempt = ++availabilityCheck;
+  config.online = false;
+  byId("run").disabled = true;
+  byId("check").hidden = true;
   byId("check").disabled = true;
-  byId("health").textContent = "Connecting to local session…";
+  byId("health").classList.remove("online");
+  byId("health").textContent = hosted ? "Checking GPU availability…" : "Connecting to local session…";
   try {
-    await request("./api/config");
-    setAvailability(true);
-    announce();
-  } catch (error) {
-    setAvailability(false);
-    announce("Could not reach the local session. " + error.message);
+    let online = true;
+    if (hosted) online = await checkGPU(reference.id, refresh);
+    else if (refresh) await request("./api/config");
+    if (attempt === availabilityCheck) setAvailability(online);
+  } catch {
+    if (attempt === availabilityCheck) setAvailability(false);
   } finally {
-    byId("check").disabled = false;
+    if (attempt === availabilityCheck) byId("check").disabled = false;
+  }
+}
+
+async function showDemo() {
+  if (!hosted || reference.experimental) return;
+  const view = ++viewId;
+  announce();
+  byId("inputs").disabled = true;
+  byId("demo").textContent = "Loading example…";
+  try {
+    currentJob = "./api/demo/" + encodeURIComponent(reference.id);
+    const data = await (await request(currentJob)).json();
+    if (view === viewId) displayResults(data, true);
+  } catch (error) {
+    if (view === viewId) fail(error.message);
+  } finally {
+    byId("inputs").disabled = false;
+    byId("demo").textContent = "View example results";
   }
 }
 
 async function loadExample() {
   byId("inputs").disabled = true;
   try {
-    const response = await request("./api/example.tsv");
+    const response = await request(hosted ? "./example/example.tsv" : "./api/example.tsv");
     setFile(new File([await response.blob()], "bulkbridge-example.tsv"), true);
   } catch (error) {
     announce(error.message);
@@ -542,31 +591,43 @@ function drawBridge() {
 async function start() {
   drawBridge();
   byId("guide-open").onclick = () => byId("guide").showModal();
+  byId("performance-open").disabled = true;
   try {
     config = await (await request("./api/config")).json();
     if (!config.references.length) throw new Error("No reference cohorts are available.");
-    byId("reference").replaceChildren(...config.references.map((r) => {
-      const source = r.id === "fudan-icca" ? "tumors" : "cell lines";
-      return new Option(r.name + " · " + source, r.id);
-    }));
+    const groups = new Map();
+    for (const r of config.references) {
+      const category = r.experimental ? "Exploratory cancer cohorts" :
+        ["procan", "ccle"].includes(r.id) ? "Cell lines" : "Tumors";
+      if (!groups.has(category)) {
+        const group = document.createElement("optgroup");
+        group.label = category;
+        groups.set(category, group);
+      }
+      groups.get(category).append(new Option(r.name, r.id));
+    }
+    byId("reference").replaceChildren(...groups.values());
+    byId("performance-open").disabled = false;
     byId("limits").textContent = "Ensembl gene IDs · CSV or TSV · " + config.max_mb + " MiB max";
     const privacy = "Keep the job link private. Results expire 24 hours after completion.";
-    byId("retention").textContent = "Use de-identified profiles. Keep your local server running. " + privacy;
+    const policy = hosted ? "Public or de-identified research data only. Uploads are encrypted in your browser and processed on the research GPU. " :
+      "Use de-identified profiles. Keep your local server running. ";
+    byId("retention").textContent = policy + privacy;
     byId("privacy").textContent = privacy;
-    setAvailability(true);
     byId("requirements").textContent = "Include at least " + count(config.min_genes) + " matched genes per sample. " +
       "The upload limit is " + config.max_samples + " samples and " + config.max_mb + " MiB per file.";
     byId("selected-range").textContent = "(1–" + config.max_targets + ")";
     describeUnit();
     selectReference();
   } catch (error) {
-    byId("health").textContent = "Local session unavailable";
+    byId("health").textContent = hosted ? "GPU status unavailable" : "Local session unavailable";
     byId("retention").textContent = "Reference cohorts unavailable";
     announce(error.message + " Reload the page to reconnect.");
     return;
   }
   byId("example").onclick = loadExample;
-  byId("check").onclick = checkAvailability;
+  if (hosted) byId("demo").onclick = showDemo;
+  byId("check").onclick = () => checkAvailability(true);
   byId("cancel").onclick = () => byId("confirm").close();
   byId("rna-only").onchange = () => { byId("consent").disabled = !byId("rna-only").checked; };
   byId("consent").onclick = submitPrediction;
@@ -588,7 +649,10 @@ async function start() {
     if (event.dataTransfer.files.length !== 1) return announce("Drop one CSV or TSV matrix at a time.");
     setFile(event.dataTransfer.files[0]);
   };
-  byId("reference").onchange = selectReference;
+  byId("reference").onchange = () => {
+    selectReference();
+    checkAvailability();
+  };
   byId("target").oninput = showOptions;
   byId("target").onfocus = showOptions;
   byId("target").onclick = showOptions;
@@ -611,7 +675,8 @@ async function start() {
   byId("remove-confirm").onclick = removeJob;
   byId("inputs").disabled = false;
   window.addEventListener("hashchange", loadPrivateLink);
-  if (location.hash.startsWith("#job=")) loadPrivateLink();
+  if (location.hash) loadPrivateLink();
+  else checkAvailability();
 }
 
 start();
