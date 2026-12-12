@@ -125,7 +125,7 @@ async function describeValidation() {
   if (attempt !== validationCheck) return;
   note.dataset.validation = info.status;
   note.textContent = group + BBData.describe(info) + (info.status === "complete" ?
-    " Scores refer to held-out samples within this reference." :
+    " OOF correlations describe performance on held-out samples within this reference." :
     " Use predictions for exploratory research with a matching tissue or cell type.") +
     BBData.caution(reference);
 }

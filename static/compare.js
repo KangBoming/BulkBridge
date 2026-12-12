@@ -147,7 +147,7 @@
     const note=$("oof-note");
     const known=rows.filter(row=>metrics.has(row.id)).length;
     note.textContent=describe(info)+(info.status==="complete" ?
-      " OOF r compares predictions with measured protein abundance across held-out samples within this reference. Accuracy in other cohorts may differ." +
+      " OOF r measures how well each protein’s predictions track measured abundance across held-out reference samples. It cannot tell you the error for a particular sample." +
       (known<rows.length ? " A dash indicates no matched estimate." : "") :
       " Dashes indicate missing estimates. Only complete within-reference results are shown. Treat these predictions as exploratory.")+
       caution(config.references.find(r=>r.id===loaded.reference));
@@ -181,8 +181,10 @@
     $("heat-max").textContent="+"+edge;
     $("heat-caption").textContent=modeText();
     $("heat-description").textContent=mode==="raw"?
-      "Each row compares one protein across samples. Zero is the mean of that protein in the training reference.":
-      "Values are differences in reference standard deviations. Positive values indicate higher predicted abundance than the selected baseline.";
+      "Blue indicates a prediction below the reference mean for that protein. Red indicates a prediction above it." :
+      mode==="center" ?
+      "Each row is centered on its mean across the submitted samples. Blue is below that mean and red is above it. Units remain reference standard deviations." :
+      "Each cell shows the sample’s z score minus the selected baseline score for the same protein. Blue indicates lower predicted abundance and red indicates higher predicted abundance.";
     $("heat-clipped").hidden=scale>=max;
     render();
   }
@@ -228,17 +230,49 @@
         cell.title=label(row)+" · "+loaded.samples[i]+" · z = "+sign(row.values[i],4)+
           ($("heat-scale").value==="raw"?"":" · Δz = "+sign(score,4));
         cell.setAttribute("aria-label",cell.title);
+        cell.dataset.column=String(i);
+        cell.tabIndex=tr.children.length===2 && row===visible[0] ? 0 : -1;
         tr.append(cell);
       });
       frag.append(tr);
     }
     body.replaceChildren(frag);
     $("heat-scroll").hidden=!visible.length;
-    $("heat-inspect").textContent="Select a cell to inspect its value.";
+    $("heat-inspect").hidden=!visible.length;
+    $("heat-inspect").textContent="Select a heatmap cell to read its score in context.";
   }
-  function inspect(event) {
+  function inspect(cell) {
+    if (!cell) return;
+    const table=$("heat-table");
+    for(const prior of table.querySelectorAll(".bb-value[tabindex='0']")){
+      prior.tabIndex=-1;
+      prior.classList.remove("inspected");
+    }
+    cell.classList.add("inspected");
+    cell.tabIndex=0;
+    const row=visible[cell.parentElement.sectionRowIndex], i=Number(cell.dataset.column);
+    const v=row.values[i], score=row.scores[i], mode=$("heat-scale").value;
+    const name=label(row)+" in "+loaded.samples[i];
+    const out=$("heat-inspect");
+    if(!Number.isFinite(v) || !Number.isFinite(score)){
+      out.textContent="No value is available for "+name+" in this view.";
+      return;
+    }
+    const delta=(x,baseline)=>Math.abs(x)<.00005 ?
+      "matches "+baseline+" to four decimal places" :
+      "is "+Math.abs(x).toFixed(4)+" SD "+(x<0?"below ":"above ")+baseline;
+    const baseline=mode==="center" ? "the mean across your samples" : "the prediction for "+loaded.samples[+mode];
+    const note=mode==="raw" ? "The prediction "+delta(v,"this protein’s reference mean")+"." :
+      "The prediction "+delta(score,baseline)+" (Δz = "+sign(score,4)+").";
+    out.replaceChildren(make("strong",name+" · z = "+sign(v,4)+". "),note);
+  }
+  function moveCell(event) {
     const cell=event.target.closest(".bb-value");
-    if(cell)$("heat-inspect").textContent=cell.title;
+    const dir={ArrowRight:[0,1],ArrowLeft:[0,-1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key];
+    if(!cell || !dir)return;
+    event.preventDefault();
+    const next=$("heat-table").tBodies[0].rows[cell.parentElement.sectionRowIndex+dir[0]]?.cells[cell.cellIndex+dir[1]];
+    if(next?.matches(".bb-value"))next.focus();
   }
   function choose(single){
     sampleMode=single;
@@ -355,7 +389,12 @@
   $("heat-next").onclick=()=>{pg++;render();};
   $("heat-export").onclick=exportTable;
   $("heat-svg").onclick=exportSVG;
-  $("heat-table").onclick=$("heat-table").onmouseover=inspect;
+  $("heat-table").addEventListener("focusin",e=>inspect(e.target.closest(".bb-value")));
+  $("heat-table").addEventListener("click",e=>{
+    const cell=e.target.closest(".bb-value");
+    if(cell && !cell.classList.contains("inspected"))inspect(cell);
+  });
+  $("heat-table").onkeydown=moveCell;
   window.BBCompare={mount,clear,lookup,cell(row){
     const cell=make("td",null,"bb-oof");
     cell.dataset.target=row.id;

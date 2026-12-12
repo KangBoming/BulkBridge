@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>How to interpret protein scores · BulkBridge</title>
+  <link rel="stylesheet" href="./static/app.css?v=scores-1">
+  <link rel="stylesheet" href="./static/output-guide.css?v=scores-1">
+  <script src="./static/output-guide.js?v=scores-1" defer></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap split" aria-label="Main">
+      <a class="brand" href="./" aria-label="BulkBridge home">
+        <svg viewBox="0 0 40 38" aria-hidden="true">
+          <g fill="none" stroke-width="4.5" stroke-linecap="round">
+            <path stroke="#126f79" d="M4 30V16m8 11V8m8 16V5m8 23V11m8 21V18"/>
+            <path stroke="#e48154" d="M4 8v1m8 24v1m8-3v1m8 2v.5M36 9v1"/>
+          </g>
+        </svg>BulkBridge
+      </a>
+      <a class="text" href="./">Back to predictor</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <h1>How to interpret protein scores</h1>
+    <p class="lead">BulkBridge uses human bulk RNA-seq to estimate how abundant each protein is relative to the same protein in your chosen reference cohort.</p>
+    <nav class="contents" aria-label="On this page">
+      <a href="#scale-guide">Score meaning</a><a href="#example">Worked example</a><a href="#analysis">Analysis</a><a href="#accuracy">Performance</a><a href="#downloads">Downloads</a>
+    </nav>
+    <section id="scale-guide">
+      <h2>What does a z score mean?</h2>
+      <p>For each protein, the reference cohort supplies a mean and a standard deviation (SD) from measured abundance. The model predicts a score on that scale from the RNA in each new sample. You can interpret a single sample without uploading a control.</p>
+      <div class="ruler" aria-label="Example positions on the reference scale">
+        <div><strong>−1</strong><span>1 SD below the mean</span></div>
+        <div><strong>0</strong><span>Reference mean</span></div>
+        <div><strong>+1</strong><span>1 SD above the mean</span></div>
+      </div>
+      <p>A negative score means lower predicted abundance than the reference average. Zero does not imply absence. A score of +2 means two SDs above the mean. A z score alone cannot tell you the fold change or absolute concentration.</p>
+      <p><strong>Compare the same protein using the same reference.</strong> Each protein has its own scale. A higher z score for one protein than for another cannot tell you which is more abundant. Changing the reference also changes the scale.</p>
+    </section>
+    <section id="example" class="panel">
+      <h2>One protein, two samples</h2>
+      <p>Try the three heatmap views using two synthetic RNA profiles scored against ProCan. The predictions stay fixed as you change the comparison.</p>
+      <div id="demo-live" hidden>
+        <div class="probe">
+          <label for="example-protein">Protein</label>
+          <div class="select"><select id="example-protein"></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+        <div id="modes" role="group" aria-label="Heatmap view">
+          <button type="button" data-value="raw" aria-pressed="true">Reference z score</button>
+          <button type="button" data-value="center" aria-pressed="false">Center on sample mean</button>
+          <button type="button" data-value="subtract" aria-pressed="false">Subtract Example_1</button>
+        </div>
+        <div class="chart" aria-live="polite" aria-atomic="true">
+          <h3 id="chart-title"></h3>
+          <div class="chart-row"><span>Example_1</span><div aria-hidden="true" class="track"><i></i></div><strong id="score-a"></strong></div>
+          <div class="chart-row"><span>Example_2</span><div aria-hidden="true" class="track"><i></i></div><strong id="score-b"></strong></div>
+          <div class="chart-row axis" aria-hidden="true"><div><span id="left-limit"></span><span>0</span><span id="right-limit"></span></div></div>
+          <p id="reading"></p>
+        </div>
+      </div>
+      <p id="demo-backup">In the synthetic ProCan example, G6PD scores are +1.328 and +0.568. Both samples are above the reference mean. The second sample is 0.760 reference SD lower than the first.</p>
+      <p class="caption">In the heatmap, blue means below the selected baseline and red means above it. Changing the color limits affects the colors alone.</p>
+      <a class="example-link" href="./#example">Open the full example heatmap</a>
+    </section>
+    <section id="analysis">
+      <h2>How can I use the scores?</h2>
+      <p>Choose a <a href="https://kangboming.github.io/BulkBridge/validation/sources.html">reference</a> that matches your specimen and disease or cell type. Use a consistent RNA-seq processing pipeline across samples.</p>
+      <dl>
+        <dt>One sample</dt>
+        <dd>Use <strong>Single sample</strong> to find proteins predicted to be unusually high or low for that reference. Check the protein’s validation performance before prioritizing it for measurement.</dd>
+        <dt>Paired samples</dt>
+        <dd>For samples collected before and after treatment, choose <strong>Subtract</strong> and the pretreatment sample. A positive Δz means a higher predicted value after treatment. For multiple pairs, calculate the difference within each pair using the full TSV, then summarize those differences across independent pairs.</dd>
+        <dt>Two groups</dt>
+        <dd>For each protein, compare mean z scores between groups using independent biological replicates. For example, if group means are +0.8 and −0.4, the first group is 1.2 reference SDs higher. Report the difference in reference SDs and a confidence interval. A heatmap shows patterns. It cannot establish statistical significance.</dd>
+        <dt>Links to traits</dt>
+        <dd>For example, match sample IDs to drug response measurements and plot the predicted score for one protein against response. Check the direction of the response scale and account for factors such as cell lineage and batch. Compare the association with that of the corresponding RNA. For survival analyses, use the score as a continuous predictor and report the hazard ratio per one-unit increase in z along with its confidence interval.</dd>
+      </dl>
+      <p>When testing many proteins, control the false discovery rate. Interpret associations as hypotheses derived from RNA and verify key findings with independent protein measurements.</p>
+    </section>
+    <section id="accuracy">
+      <h2>How well does a protein track measured abundance?</h2>
+      <p>Open <a href="./#performance">Protein performance</a> and select the same reference. <strong>OOF r</strong> is the Pearson correlation between predicted and measured abundance for one protein across held-out samples, pooled over ten folds. <strong>n</strong> counts distinct biological identities with both values available.</p>
+      <p>A larger positive correlation indicates better tracking of variation in that reference. It does not quantify the uncertainty of one prediction or guarantee performance in a new cohort. A dash means that a verified estimate is unavailable. Check the <a href="https://kangboming.github.io/BulkBridge/validation/">validation status</a> for that reference.</p>
+      <p>Where available, the performance download also reports <strong>Q²</strong>. Positive values indicate lower squared error than using each training fold’s mean. Negative values indicate higher error. A protein can have positive correlation and still have poor calibration.</p>
+    </section>
+    <section id="downloads">
+      <h2>Which file should I use?</h2>
+      <dl>
+        <dt>Download full TSV</dt>
+        <dd>Use this file for statistical analysis. It has one row per sample and protein. <code>predicted_protein_z</code> always contains the original reference z score. Use <code>sample_id</code> to join sample metadata, <code>gene_id</code> to identify proteins and <code>reference</code> to verify the cohort. <code>matched_genes</code> counts matched RNA genes in the input sample.</dd>
+        <dt>Matrix TSV</dt>
+        <dd>Use this file to reproduce the heatmap values for all filtered proteins across all pages. The <code>metric</code> column identifies reference z scores, differences from the submitted sample mean or differences from a named sample. The file includes <code>oof_pearson_r</code> and <code>oof_n</code> when available.</dd>
+        <dt>Heatmap SVG</dt>
+        <dd>Use this vector graphic to share the current heatmap page. Record the reference, comparison and color limits when reporting it.</dd>
+      </dl>
+    </section>
+    <footer class="split"><a href="./">Back to predictor</a><span>For research use only</span></footer>
+  </main>
+</body>
+</html>

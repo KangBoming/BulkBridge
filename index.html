@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>BulkBridge · Protein abundance prediction</title>
-  <link rel="stylesheet" href="./static/app.css?v=oof-web-2">
+  <link rel="stylesheet" href="./static/app.css?v=scores-1">
   <meta name="referrer" content="no-referrer">
-  <script src="./static/transport.js?v=oof-web-2" defer></script>
-  <link rel="stylesheet" href="./static/compare.css?v=oof-web-2">
-  <link rel="stylesheet" href="./static/reliability.css?v=oof-web-2">
-  <script src="./static/compare.js?v=oof-web-2" defer></script>
-  <script src="./static/reliability.js?v=oof-web-2" defer></script>
-  <script src="./static/app.js?v=oof-web-2" defer></script>
+  <script src="./static/transport.js?v=scores-1" defer></script>
+  <link rel="stylesheet" href="./static/compare.css?v=scores-1">
+  <link rel="stylesheet" href="./static/reliability.css?v=scores-1">
+  <script src="./static/compare.js?v=scores-1" defer></script>
+  <script src="./static/reliability.js?v=scores-1" defer></script>
+  <script src="./static/app.js?v=scores-1" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -47,9 +47,14 @@
     <div class="intro split">
       <div>
         <h1>Predict protein abundance</h1>
-        <p>Estimate relative protein abundance from <strong>human bulk RNA-seq</strong> profiles.</p>
+        <p>BulkBridge predicts a <strong>z score for each protein</strong> from human bulk RNA-seq. A score of <strong>+1</strong> means one standard deviation above that protein’s mean in the selected reference cohort.</p>
+        <p>Compare the same protein across groups or explore associations with drug sensitivity.</p>
+        <a class="score-link" href="./output-guide.html" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#book"/></svg>How to interpret and analyze scores</a>
       </div>
-      <canvas id="bridge" height="216" width="772" aria-hidden="true"></canvas>
+      <div class="bridge-diagram" aria-hidden="true">
+        <canvas id="bridge" height="216" width="772"></canvas>
+        <div><span>Bulk RNA-seq</span><span>Protein z scores</span></div>
+      </div>
     </div>
     <noscript>Enable JavaScript to upload a matrix and view predictions.</noscript>
     <div class="error" id="notice" role="alert" hidden></div>
@@ -181,6 +186,7 @@
         </div>
         <a class="primary" id="download-results" download>Download full TSV</a>
       </div>
+      <p class="result-score-note">A z score of 0 marks each protein’s mean in the selected reference. <a class="ref-link" href="./output-guide.html" target="_blank" rel="noopener noreferrer">How to read these results</a></p>
       <div id="bb-views" role="group" aria-label="Result view">
         <button type="button" id="heat-mode" aria-pressed="true">Compare samples</button>
         <button type="button" id="single-mode" aria-pressed="false">Single sample</button>
@@ -213,13 +219,13 @@
           <div id="heat-exports"><button class="text" type="button" id="heat-export">Matrix TSV</button>
           <button class="text" type="button" id="heat-svg" title="Download the current heatmap page">Heatmap SVG</button></div>
         </div>
+        <p id="heat-inspect" aria-live="polite" aria-atomic="true"></p>
         <div id="heat-scroll" role="region" tabindex="0" aria-label="Comparison heatmap. Scroll for additional samples.">
           <table id="heat-table">
             <caption class="visually-hidden">Protein scores by sample, with tenfold OOF Pearson correlation when available</caption>
             <thead><tr id="heat-head"></tr></thead><tbody></tbody>
           </table>
         </div>
-        <span id="heat-inspect" class="hint"></span>
       </section>
       <div id="single-view">
       <div class="split sample-tools">
@@ -232,7 +238,7 @@
         </div>
         <span id="matched" class="hint"></span>
       </div>
-      <p id="scale">A z score of +1 is one standard deviation above that protein’s reference mean.</p>
+      <p id="scale">Each bar shows a deviation from that protein’s own reference mean. The ranking cannot tell you which protein has the highest concentration.</p>
       <div class="split result-controls" id="result-controls">
         <input id="filter" type="search" aria-label="Filter results by symbol or Ensembl ID" placeholder="Filter by symbol or Ensembl ID" spellcheck="false" autocomplete="off">
         <div class="split pagination">
@@ -248,6 +254,7 @@
       </table>
       </div>
       <p class="hint" id="oof-note"></p>
+      <p class="hint" id="export-note">The full TSV always contains the original predicted z scores. <a class="ref-link" target="_blank" rel="noopener noreferrer" href="./output-guide.html#downloads">Which file should I use?</a></p>
       <div class="split results-foot">
         <button type="button" class="text" id="again">New prediction</button>
         <button type="button" class="text" id="erase">Delete results</button>
@@ -270,7 +277,7 @@ sample_B   17.09            13.99            …</pre>
     <p>Use unique, de-identified sample IDs and nonnegative values in one unit across all samples. Leave missing entries blank or use NA.</p>
     <p>Choose TPM, ln(1 + TPM), log₂(1 + TPM), gene counts, RPKM or FPKM. For counts, RPKM and FPKM, BulkBridge first retains genes matching its 19,973-gene reference, then normalizes each sample to one million. For counts, it first divides each gene’s count by its fixed exon union length (Ensembl release 107, GRCh38) to approximate TPM. Include the full expression profile for these conversions.</p>
     <p>Choose selected proteins for a short run or the full reference panel for a larger prediction. Full panels can take several hours. Copy the private link after submission to return to the job. Download the complete TSV within 24 hours of completion.</p>
-    <p>Use a reference that matches the sample type. Compare a protein across samples within that same reference. <a href="https://github.com/KangBoming/BulkBridge/blob/main/docs/exploratory-references.md" target="_blank" rel="noopener noreferrer">Explore cohort sources and limitations</a>.</p>
+    <p>Use a reference that matches the sample type. Compare a protein across samples within that same reference. <a href="https://kangboming.github.io/BulkBridge/validation/sources.html" target="_blank" rel="noopener noreferrer">Explore cohort sources and limitations</a>.</p>
     <p>The synthetic example contains two samples in ln(1 + TPM) units. Load it in the form to run the same workflow as an uploaded file.</p>
     <a class="text" href="./example/example.tsv" download="bulkbridge-example.tsv">Download example matrix</a>
   </dialog>

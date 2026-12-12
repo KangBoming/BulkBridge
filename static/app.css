@@ -33,8 +33,20 @@ nav { min-height: 74px; }
 .links .text { color: var(--ink); }
 .intro { padding: 28px 0 24px; }
 h1 { font-size: clamp(2rem, 3.5vw, 2.68rem); letter-spacing: -.043em; line-height: 1.16; font-weight: 650; }
-.intro p { color: var(--muted); margin-top: 10px; font-size: 1.03rem; }
-#bridge { width: min(32%, 346px); height: auto; }
+.intro > :first-child { flex:1; max-width: 705px; }
+.intro p { color:#3d5868; margin-top:10px; font-size:1rem; }
+.intro p + p { margin-top: 5px; }
+.intro strong { color:var(--ink); font-weight:650; }
+.bridge-diagram { width:min(32%,346px); }
+#bridge { width:100%; height:auto; display:block; }
+.bridge-diagram div { display:flex; justify-content:space-between; gap:8px; padding:3px 1% 0; font-weight:600; font-size:.875rem; color:var(--muted); }
+.score-link { display:inline-flex; gap:8px; align-items:center; font-weight:600; font-size:.94rem; margin-top:11px; color:var(--teal); }
+.score-link:hover { text-decoration:underline; text-underline-offset:3px; }
+.score-link .icon { width:18px; }
+.result-score-note { margin-top:14px; line-height:1.55; }
+.result-score-note .ref-link { display:inline-block; }
+#export-note { margin:7px 0; }
+main:has(#results:not([hidden])) > .intro, main:has(#status:not([hidden])) > .intro { display:none; }
 .panel { background: white; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 5px 22px #1c415109; }
 fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
 .availability { padding: 13px 36px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -148,18 +160,19 @@ pre { padding: 14px; overflow-x: auto; background: #f2f7f7; font-size: .875rem; 
   .availability { padding-inline: 22px; }
   .columns section { padding: 27px 22px; }
   .form-footer, .output { padding: 20px 22px; }
-  #bridge { width: 28%; }
+  .bridge-diagram { width: 28%; }
+  .bridge-diagram div { font-size: .875rem; flex-wrap:wrap; }
   h2 { font-size: 1.17rem; }
 }
 @media (max-width: 760px) {
   .wrap { width: min(94%, 585px); }
   nav { min-height: 64px; }
   .intro { padding: 30px 0 24px; }
-  .intro p { font-size: .97rem; }
+  .intro p { font-size: 1rem; }
   .links { gap: 15px; }
   .brand { font-size: 1.22rem; gap: 6px; }
   .brand svg { width: 29px; }
-  #bridge { display: none; }
+  .bridge-diagram { display: none; }
   .columns { grid-template-columns: 1fr; }
   .columns section + section { border-left: 0; border-top: 1px solid var(--line); }
   .section-title { margin-bottom: 15px; }

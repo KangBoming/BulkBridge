@@ -28,10 +28,10 @@
 #heat-table tbody th,#heat-table tbody .bb-oof { background:white; border-bottom-color:var(--line); }
 #heat-table tbody tr:last-child > * { border-bottom:0; }
 #heat-table tbody th { z-index:1; }
-#heat-table .bb-value { cursor:crosshair; }
-#heat-table .bb-value:hover { outline:2px solid #163d4d; outline-offset:-2px; }
+#heat-table .bb-value { cursor:pointer; }
+#heat-table .bb-value:hover, #heat-table .bb-value.inspected, #heat-table .bb-value:focus-visible { outline:2px solid #163d4d; outline-offset:-2px; }
 #heat-table tr:hover th { background:#edf7f7; }
-#heat-inspect { display:block; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; margin-top:7px; }
+#heat-inspect { padding:9px 12px; color:#214e5c; background:#eff7f7; border-radius:6px; font-size:.94rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .bb-heat-actions { justify-content:space-between; padding:14px 0 8px; }
 .bb-heat-actions .pagination { font-size:.9rem; }
 #heat-count { margin-right:auto; }
