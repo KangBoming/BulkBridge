@@ -8,6 +8,7 @@ from pathlib import Path
 import secrets
 import sys
 from threading import Lock, Timer
+from time import monotonic
 
 from flask import Flask, Response, jsonify, request
 from waitress import serve
@@ -17,8 +18,13 @@ from .encoder import BULKFORMER_SHA256, TABPFN_SHA256, verify_checkpoint
 from .web_inference import Reference, run_inference
 from .web_input import MAX_MB, MAX_SAMPLES, MAX_TARGETS, MIN_GENES, example_tsv, parse_query
 
-RETENTION_MINUTES = 60
+RETENTION_MINUTES = 24 * 60
 MAX_ACTIVE = 4
+MAX_FULL = 2
+
+
+class JobCancelled(Exception):
+    """The job was removed while the worker was processing it."""
 
 
 def results_tsv(job):
@@ -37,7 +43,7 @@ def attachment(content, name):
                     headers={"Content-Disposition": f'attachment; filename="{name}.tsv"'})
 
 
-def create_app(references, weights, password, inference=run_inference):
+def create_app(references, weights, password, inference=run_inference, *, separate_full_queue=False):
     app = Flask(__name__)
     app.config.update(MAX_CONTENT_LENGTH=MAX_MB * 1024**2 + 65536, MAX_FORM_PARTS=8,
                       TRUSTED_HOSTS=["localhost", "127.0.0.1"])
@@ -46,11 +52,15 @@ def create_app(references, weights, password, inference=run_inference):
         raise ValueError("Use distinct reference cohorts and a nonempty password.")
     config = dict(references=[r.summary() for r in references], max_samples=MAX_SAMPLES,
                   max_targets=MAX_TARGETS, max_mb=MAX_MB, min_genes=MIN_GENES,
-                  retention_minutes=RETENTION_MINUTES)
+                  retention_minutes=RETENTION_MINUTES, full_panel=True)
     example = example_tsv(references[0].genes)
     queue = ThreadPoolExecutor(max_workers=1)
+    # Keep small queries responsive on large GPUs. On personal GPUs serialize both modes.
+    full_queue = ThreadPoolExecutor(max_workers=1) if separate_full_queue else queue
     lock = Lock()
     jobs = {}
+    expiry = {}
+    futures = {}
 
     @app.before_request
     def authorize():
@@ -89,41 +99,68 @@ def create_app(references, weights, password, inference=run_inference):
     def download_example():
         return attachment(example, "bulkbridge-example")
 
-    def expire(key):
+    def expire():
+        now = monotonic()
         with lock:
-            jobs.pop(key, None)
+            for key in [k for k, deadline in expiry.items() if deadline <= now]:
+                expiry.pop(key)
+                jobs.pop(key, None)
+            if expiry:
+                schedule_expiry()
+
+    def schedule_expiry():
+        # A single timer also removes results when the service is idle.
+        timer = Timer(max(0, min(expiry.values()) - monotonic()), expire)
+        timer.daemon = True
+        timer.start()
 
     def process(key, reference, query, targets):
         def progress(message, count):
             with lock:
+                if key not in jobs:
+                    raise JobCancelled
                 jobs[key].update(status="running", message=message, completed=count)
 
         try:
             progress("Preparing the reference", 0)
             values = inference(reference, query, targets, weights, progress)
+            if set(values) != set(targets) or any(len(values[g]) != len(query) for g in targets):
+                raise ValueError("Incomplete target or sample coverage")
             results = [{"id": gene, "symbol": reference.symbols[gene], "values": values[gene]}
                        for gene in targets]
             with lock:
-                jobs[key].update(status="completed", message="Predictions ready",
-                                 completed=len(targets), results=results)
+                if key in jobs:
+                    jobs[key].update(status="completed", message="Predictions ready",
+                                     completed=len(targets), results=results)
+        except JobCancelled:
+            return
         except Exception:
             app.logger.exception("BulkBridge prediction failed")
             with lock:
-                jobs[key].update(status="failed", message="Prediction failed. Check the local GPU and session log.")
+                if key in jobs:
+                    jobs[key].update(status="failed", message="Prediction failed. Check the local GPU and session log.")
         finally:
-            timer = Timer(RETENTION_MINUTES * 60, expire, args=(key,))
-            timer.daemon = True
-            timer.start()
+            with lock:
+                futures.pop(key, None)
+                if key in jobs:
+                    first = not expiry
+                    expiry[key] = monotonic() + RETENTION_MINUTES * 60
+                    if first:
+                        schedule_expiry()
 
     @app.post("/api/jobs")
     def submit():
+        if request.form.get("platform", "bulk-rna-seq") != "bulk-rna-seq":
+            return jsonify(detail="Use human bulk RNA-seq only. Microarray measurements are unsupported."), 400
         ref = index.get(request.form.get("reference"))
         if not ref:
             return jsonify(detail="Select a reference cohort."), 400
-        targets = request.form.get("targets", "").split(",")
-        if (len(targets) > MAX_TARGETS or len(targets) != len(set(targets)) or
+        selection = request.form.get("targets", "")
+        full = selection == "all"
+        targets = list(ref.symbols) if full else selection.split(",")
+        if (not targets or (not full and len(targets) > MAX_TARGETS) or len(targets) != len(set(targets)) or
                 any(gene not in ref.symbols for gene in targets)):
-            return jsonify(detail=f"Select 1 to {MAX_TARGETS} distinct proteins from this reference."), 400
+            return jsonify(detail=f"Select 1 to {MAX_TARGETS} distinct proteins or the full reference panel."), 400
         upload = request.files.get("file")
         if not upload or Path(upload.filename).suffix.lower() not in {".csv", ".tsv"}:
             return jsonify(detail="Choose a CSV or TSV matrix."), 400
@@ -138,13 +175,16 @@ def create_app(references, weights, password, inference=run_inference):
             return jsonify(detail=str(error)), 400
         key = secrets.token_urlsafe(24)
         with lock:
-            if sum(j["status"] in {"queued", "running"} for j in jobs.values()) >= MAX_ACTIVE:
+            active = [j for j in jobs.values() if j["status"] in {"queued", "running"}]
+            if len(active) >= MAX_ACTIVE or (full and sum(j["full_panel"] for j in active) >= MAX_FULL):
                 return jsonify(detail="The GPU queue is full. Retry after a prediction finishes."), 429
             jobs[key] = dict(status="queued", message="Waiting for the GPU worker", total=len(targets),
+                             full_panel=full,
                              completed=0, samples=query.index.tolist(), reference=ref.key,
                              matched_genes=query.notna().sum(axis=1).tolist())
-        queue.submit(process, key, ref, query, targets)
-        return jsonify(id=key), 202
+            executor = full_queue if full else queue
+            futures[key] = executor.submit(process, key, ref, query, targets)
+        return jsonify(id=key, reference=ref.key, total=len(targets), full_panel=full), 202
 
     @app.route("/api/jobs/<key>", methods=["GET", "DELETE"])
     def job_status(key):
@@ -152,8 +192,10 @@ def create_app(references, weights, password, inference=run_inference):
             if key not in jobs:
                 return jsonify(detail="This result has expired or was deleted."), 404
             if request.method == "DELETE":
-                if jobs[key]["status"] in {"queued", "running"}:
-                    return jsonify(detail="Wait for this prediction to finish."), 409
+                future = futures.pop(key, None)
+                if future:
+                    future.cancel()
+                # Let the existing timer clear this deadline.
                 del jobs[key]
                 return Response(status=204)
             return jsonify(jobs[key])
@@ -178,6 +220,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--password-file", type=Path, required=True, help="Private file containing your local password")
     parser.add_argument("--pca-python", default=sys.executable, help="Optional Python executable with CuPy and cuML")
+    parser.add_argument("--separate-full-queue", action="store_true",
+                        help="Allow one full-panel job and one selected-panel job on the GPU at once")
     args = parser.parse_args()
     if args.password_file.stat().st_mode & 0o077:
         parser.error("The password file must be private (chmod 600).")
@@ -197,7 +241,7 @@ def main():
         ref = Reference(path.resolve())
         references.append(ref)
         print(f"Loaded {ref.name}: {ref.size} profiles, {len(ref.symbols)} eligible proteins.", flush=True)
-    app = create_app(references, weights, password)
+    app = create_app(references, weights, password, separate_full_queue=args.separate_full_queue)
     print(f"Open http://127.0.0.1:{args.port} as bulkbridge with the password in {args.password_file}.", flush=True)
     serve(app, host="127.0.0.1", port=args.port, threads=4, max_request_body_size=(MAX_MB + 1) * 1024**2)
 

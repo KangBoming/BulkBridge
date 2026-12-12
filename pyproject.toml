@@ -29,4 +29,4 @@ Repository = "https://github.com/KangBoming/BulkBridge"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bulkbridge = ["static/*.html", "static/*.css", "static/*.js"]
+bulkbridge = ["static/*.html", "static/*.css", "static/*.js", "gene_lengths.tsv.gz"]

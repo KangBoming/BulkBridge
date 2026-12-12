@@ -29,6 +29,13 @@ def read_matrix(path):
 
 def read_rna(path, unit):
     data = read_matrix(path)
+    if unit in {"counts", "rpkm", "fpkm"}:
+        from .web_input import GENE, normalize_reference_rna
+        matches = [GENE.fullmatch(g) for g in data.columns]
+        if not all(matches):
+            raise ValueError("Use human Ensembl gene IDs for bulk RNA-seq measurements")
+        data.columns = [match[1] for match in matches]
+        return normalize_reference_rna(data, unit)
     observed = np.isfinite(data)
     if (data < 0).any().any() or not observed.any(axis=1).all():
         raise ValueError("Each sample requires observed nonnegative RNA values")

@@ -41,6 +41,8 @@ python -m pip install -e '.[web,data,predict]'
 
 The [web app](https://kangboming.github.io/BulkBridge/) runs on a shared research GPU. Select **Load example** and **Run prediction** to try the full workflow without installing software. **View example results** opens precomputed predictions even when the GPU is unavailable. Use only public, non-sensitive research data that you have permission to submit.
 
+**Human bulk RNA-seq only.** The app accepts raw gene counts, TPM, ln(1 + TPM), log₂(1 + TPM), RPKM and FPKM. Microarray intensities are unsupported. Choose 1–32 proteins or the full reference panel of 4,145 ProCan, 7,895 CCLE or 5,639 Fudan iCCA proteins. Save your private job link and download results within 24 hours of completion. See the [RNA-seq input guide](docs/browser.md#prepare-rna-seq-input) for normalization and coverage requirements.
+
 For local prediction, install the [BulkFormer and TabPFN checkpoints and GPU dependencies](docs/inference.md#installation-and-weights). Both interfaces accept CSV and TSV matrices, display relative abundance by sample and export selected predictions.
 
 <details>

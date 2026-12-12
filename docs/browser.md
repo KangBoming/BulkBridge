@@ -6,13 +6,33 @@ Select a paired reference, upload one or more human bulk RNA-seq profiles and do
 
 [Open BulkBridge](https://kangboming.github.io/BulkBridge/) without signing in. **Load example** fills the form with two synthetic profiles. Choose **Run prediction** to submit a new job. **View example results** shows precomputed predictions separately.
 
-For a new query, upload a UTF-8 CSV or TSV matrix containing at least 10,000 measured reference genes per sample. Use human Ensembl gene IDs, select the correct TPM transformation and choose ProCan, CCLE or Fudan iCCA. A job accepts up to 32 samples and 32 selected proteins in a file of up to 16 MiB. The shared GPU processes one job at a time. Prediction time depends on the selected proteins and queue length.
+**Use human bulk RNA-seq measurements only.** Microarray intensities, probe-level measurements and single-cell matrices are unsupported. The server cannot reliably identify an assay from its numeric values. Confirm the source technology before uploading your file.
 
-The browser encrypts the matrix before sending it through a Gradio share connection to the research server. The server decrypts the query to run inference. Keep the tab open and save the TSV before leaving. You can delete completed results immediately. The service expires results automatically after 60 minutes. The research endpoint can be temporarily unavailable while the connection renews.
+| Paired reference | Reference samples | Full panel |
+| --- | ---: | ---: |
+| ProCan | 944 cell lines | 4,145 proteins |
+| CCLE | 374 cell lines | 7,895 proteins |
+| Fudan iCCA | 208 tumors | 5,639 proteins |
 
-Use only public, non-sensitive research data approved for this service. Keep identifiable and restricted data in an authorized local environment.
+Choose **Selected proteins** for 1–32 targets, or **Full panel** for all eligible proteins in the chosen reference. Each protein uses its own measured reference data. Coverage varies across references and is smaller than the complete human proteome. A full panel can take several hours. The service has separate queues for selected and full-panel jobs on the shared research GPU.
 
-[![Choose an expression matrix, its units, a paired cohort and target proteins.](../assets/browser-setup.png)](../assets/browser-setup.png)
+The browser encrypts the matrix before sending it through a Gradio connection to the research server. The server decrypts the query to run inference. Submit only public, non-sensitive data approved for this service. Use a suitable local environment for restricted data.
+
+After submission, save the **private job link**. You can close the tab and return from another browser. Anyone with this link can view, cancel or delete your job. Keep it private. Results expire 24 hours after completion. A service restart may interrupt running jobs or remove in-memory results. The connection can be temporarily unavailable during renewal.
+
+## Prepare RNA-seq input
+
+Upload a UTF-8 CSV or TSV file with samples on one axis and human Ensembl gene IDs on the other. Gene ID version suffixes are optional. Include the entire expression profile, even when requesting only a few proteins. Each sample must have at least 10,000 observed reference genes. Use a single unit throughout the file.
+
+| Input | Processing |
+| --- | --- |
+| Raw gene counts | Divide each count by its gene length in kilobases, scale the observed rates in each sample to sum to one million, then apply ln(1 + TPM). |
+| RPKM or FPKM | Rescale the observed values in each sample to sum to one million, then apply ln(1 + TPM). These units already account for length. |
+| TPM | Apply ln(1 + TPM). |
+| ln(1 + TPM) | Use the supplied values directly. |
+| log₂(1 + TPM) | Multiply by ln(2) to obtain ln(1 + TPM). |
+
+The counts, RPKM and FPKM conversions use the observed genes on the 19,973-gene RNA axis from the [training release](https://github.com/KangBoming/BulkBridge/releases/tag/v0.2.0). The packaged [length table](../src/bulkbridge/gene_lengths.tsv.gz) records the union of a gene’s annotated exons in [Ensembl release 107, GRCh38](https://ftp.ensembl.org/pub/release-107/gtf/homo_sapiens/Homo_sapiens.GRCh38.107.gtf.gz). This matches the gene-count preprocessing in [data/prepare.py](../data/prepare.py). The resulting TPM values are estimates. A fixed gene length cannot account for sample-specific isoform use or effective transcript lengths. When compatible gene-level TPM values are already available from the quantifier, use them directly. Supply raw counts, RPKM and FPKM on their linear scales. Preserve missing entries as blanks or `NA` and measured zeros as zero.
 
 ## Prepare a reference once
 
@@ -55,9 +75,9 @@ The browser app binds only to the loopback interface. Stop it with Ctrl+C when f
 ## Run a prediction
 
 1. Choose **Load example** to try two synthetic profiles, or select a UTF-8 CSV or TSV. Use unique de-identified sample names and human Ensembl gene IDs. The reader accepts either orientation and removes numeric Ensembl version suffixes. Resolve duplicate IDs before upload.
-2. Select **TPM**, **ln(1 + TPM)** or **log₂(1 + TPM)**. Use one unit for the entire matrix. Convert raw counts to TPM upstream. Mark missing values with `NA` or empty fields.
-3. Choose the reference that matches your biological material. Search by gene symbol or Ensembl ID. The interface lists targets with an available contextual representation and sufficient reference measurements.
-4. Select **Run prediction** and keep the tab open. Switch samples to compare their profiles. **Download TSV** exports all selected proteins and samples, including the reference name, matched gene count, gene ID and symbol.
+2. Choose the expression unit used in the file from the six options above.
+3. Choose the reference that matches your biological material. Choose **Full panel** or search by gene symbol or Ensembl ID under **Selected proteins**.
+4. Select **Run prediction** and confirm that the data come from human bulk RNA-seq. Keep the tab open until the job link appears. Switch samples or search the results by gene. **Download TSV** exports every requested protein and sample, including rows outside the current result page or search filter.
 
 A small excerpt of an input matrix in TPM:
 
@@ -67,7 +87,7 @@ ENSG00000100097	14.28	17.09
 ENSG00000172757	22.53	13.99
 ```
 
-Each interactive job accepts up to 16 MiB, 32 profiles and 32 target proteins. The browser requires at least 10,000 observed reference genes per profile and nonconstant expression. This input check is a practical guard against sparse uploads. It does not establish assay compatibility. For larger panels, use the [full-reference command line workflow](training.md#use-all-paired-samples-to-predict-a-new-transcriptome).
+Each job accepts up to 16 MiB and 32 profiles. For larger batches, use the [command-line workflow](training.md#use-all-paired-samples-to-predict-a-new-transcriptome).
 
 ## Interpret and export results
 
@@ -75,4 +95,4 @@ Each interactive job accepts up to 16 MiB, 32 profiles and 32 target proteins. T
 
 Each protein has its own reference distribution. A predicted z score of +1 is one standard deviation above that protein’s reference mean. Compare the same protein across samples using one reference. Scores from different references can have different biological and assay baselines.
 
-One GPU worker processes jobs in order, then releases its CUDA context. The app removes its temporary query files after each run. Results stay in memory for 60 minutes after a job finishes. **Delete results** removes a completed job immediately. Downloaded files remain on your computer.
+The local app serializes jobs by default. Use `--separate-full-queue` only on a GPU with enough memory for two simultaneous workers. The app releases each CUDA context and cleans up temporary query files after the run. **Cancel job** stops a pending or running prediction. **Delete results** removes completed results immediately. Downloads already saved on your computer are unaffected.

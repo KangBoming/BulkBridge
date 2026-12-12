@@ -56,9 +56,12 @@ def main():
         parser.add_argument("--out", required=True)
     for parser in (fp, cv):
         parser.add_argument("--fold", type=int, choices=range(1, 11), help="One outer fold; default runs all ten")
+    units = ["tpm", "log2p1-tpm", "ln1p-tpm", "counts", "rpkm", "fpkm"]
     for parser in (enc,project,fit):
-        parser.add_argument("--unit",choices=["tpm","log2p1-tpm","ln1p-tpm"],default="ln1p-tpm")
+        parser.add_argument("--unit",choices=units,default="ln1p-tpm",
+                            help="Gene-level human bulk RNA-seq only. Microarray intensities are unsupported.")
     for parser in (project,fit):
+        parser.add_argument("--query-unit", choices=units, help="Override --unit for the query RNA only")
         parser.add_argument("--reference-rna",required=True)
         parser.add_argument("--query-rna",required=True)
         parser.add_argument("--groups",help="Reference sample_id / group_id TSV")
@@ -79,7 +82,7 @@ def main():
         encode(read_rna(args.rna,args.unit),targets,args.bulkformer_dir,args.checkpoint,args.out)
         return
     source = read_rna(args.reference_rna,args.unit)
-    query = read_rna(args.query_rna,args.unit)
+    query = read_rna(args.query_rna, args.query_unit or args.unit)
     groups = sample_groups(args.groups, source.index)
     out = Path(args.out)
     if out.exists():
