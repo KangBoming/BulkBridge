@@ -246,7 +246,9 @@ function displaySample(data) {
     byId("prev").disabled = page === 0;
     byId("next").disabled = end >= filtered.length;
     byId("prev").hidden = byId("next").hidden = filtered.length <= pageSize;
-    displayRows(filtered.slice(start, end), extent);
+    const pageRows = filtered.slice(start, end);
+    displayRows(pageRows, extent);
+    BBRange.singlePage(pageRows,index);
   }
   function filterResults() {
     const query = byId("filter").value.trim().toUpperCase();
@@ -266,7 +268,12 @@ function displayRows(results, extent) {
   rows.replaceChildren();
   for (const protein of results) {
     const row = document.createElement("tr");
-    const label = element("td", protein.symbol || protein.id);
+    const label = element("td", "");
+    const target = element("button",protein.symbol || protein.id,"dist-target");
+    target.type="button";
+    target.dataset.protein=protein.id;
+    target.onclick=()=>BBRange.pickSingle(protein.id);
+    label.append(target);
     if (protein.symbol) label.append(element("small", protein.id));
     const plot = document.createElement("td");
     const graph = element("div", "", "graph");
@@ -280,7 +287,7 @@ function displayRows(results, extent) {
     }
     plot.append(graph);
     const value = valid ? (n > 0 ? "+" : "") + n.toFixed(3) : "NA";
-    row.append(label, plot, element("td", value), BBCompare.cell(protein));
+    row.append(label, plot, element("td", value), element("td","—","dist-rank"), BBCompare.cell(protein));
     rows.append(row);
   }
 }

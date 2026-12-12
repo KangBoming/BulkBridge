@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>BulkBridge · Protein abundance prediction</title>
-  <link rel="stylesheet" href="./static/app.css?v=scores-1">
+  <link rel="stylesheet" href="./static/app.css?v=ref-z-1">
   <meta name="referrer" content="no-referrer">
-  <script src="./static/transport.js?v=scores-1" defer></script>
-  <link rel="stylesheet" href="./static/compare.css?v=scores-1">
-  <link rel="stylesheet" href="./static/reliability.css?v=scores-1">
-  <script src="./static/compare.js?v=scores-1" defer></script>
-  <script src="./static/reliability.js?v=scores-1" defer></script>
-  <script src="./static/app.js?v=scores-1" defer></script>
+  <script src="./static/transport.js?v=ref-z-1" defer></script>
+  <link rel="stylesheet" href="./static/compare.css?v=ref-z-1">
+  <link rel="stylesheet" href="./static/reliability.css?v=ref-z-1">
+  <link rel="stylesheet" href="./static/distribution.css?v=ref-z-1">
+  <script src="./static/distribution.js?v=ref-z-1" defer></script>
+  <script src="./static/compare.js?v=ref-z-1" defer></script>
+  <script src="./static/reliability.js?v=ref-z-1" defer></script>
+  <script src="./static/app.js?v=ref-z-1" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -186,7 +188,7 @@
         </div>
         <a class="primary" id="download-results" download>Download full TSV</a>
       </div>
-      <p class="result-score-note">A z score of 0 marks each protein’s mean in the selected reference. <a class="ref-link" href="./output-guide.html" target="_blank" rel="noopener noreferrer">How to read these results</a></p>
+      <p class="result-score-note">A z score of 0 marks each protein’s reference mean. Select a heatmap cell or a protein name to compare a prediction with measured scores. <a class="ref-link" href="./output-guide.html#measured" target="_blank" rel="noopener noreferrer">How to read these results</a></p>
       <div id="bb-views" role="group" aria-label="Result view">
         <button type="button" id="heat-mode" aria-pressed="true">Compare samples</button>
         <button type="button" id="single-mode" aria-pressed="false">Single sample</button>
@@ -220,6 +222,7 @@
           <button class="text" type="button" id="heat-svg" title="Download the current heatmap page">Heatmap SVG</button></div>
         </div>
         <p id="heat-inspect" aria-live="polite" aria-atomic="true"></p>
+        <div id="heat-reference"></div>
         <div id="heat-scroll" role="region" tabindex="0" aria-label="Comparison heatmap. Scroll for additional samples.">
           <table id="heat-table">
             <caption class="visually-hidden">Protein scores by sample, with tenfold OOF Pearson correlation when available</caption>
@@ -238,7 +241,7 @@
         </div>
         <span id="matched" class="hint"></span>
       </div>
-      <p id="scale">Each bar shows a deviation from that protein’s own reference mean. The ranking cannot tell you which protein has the highest concentration.</p>
+      <p id="scale">Select a protein to compare its prediction with measured reference scores. Each bar shows the deviation from that protein’s own reference mean.</p>
       <div class="split result-controls" id="result-controls">
         <input id="filter" type="search" aria-label="Filter results by symbol or Ensembl ID" placeholder="Filter by symbol or Ensembl ID" spellcheck="false" autocomplete="off">
         <div class="split pagination">
@@ -247,9 +250,10 @@
           <button type="button" class="text" id="next">Next</button>
         </div>
       </div>
+      <div id="single-reference"></div>
       <table>
         <caption class="visually-hidden">Protein predictions for the selected sample</caption>
-        <thead><tr><th>Protein</th><th class="chart-col"><div class="split"><span id="low"></span><span>0</span><span id="high"></span></div></th><th>z score</th><th>OOF r</th></tr></thead>
+        <thead><tr><th>Protein</th><th class="chart-col"><div class="split"><span id="low"></span><span>0</span><span id="high"></span></div></th><th>z score</th><th class="rank-head" title="Position among measured reference scores">Ref. band</th><th>OOF r</th></tr></thead>
         <tbody id="scores"></tbody>
       </table>
       </div>
@@ -262,6 +266,36 @@
     </section>
     <footer class="split"><span>BulkFormer-147M &nbsp;·&nbsp; TabPFN-3.5</span><span>For research use only</span></footer>
   </main>
+  <section id="reference-plot" hidden aria-label="Measured protein distribution">
+    <div id="dist-message" role="status"></div>
+    <button id="dist-retry" class="text" type="button" hidden>Retry</button>
+    <div id="dist-body" hidden>
+      <div class="dist-header">
+        <h3 id="dist-title"></h3>
+        <button id="dist-save" type="button" class="text">Scores + reference TSV</button>
+      </div>
+      <div id="dist-compare">
+        <div class="dist-figure">
+          <div id="dist-chart" role="img">
+            <div id="dist-axis">
+              <span id="dist-outer"></span>
+              <span id="dist-inner"></span>
+              <span id="dist-mid"></span>
+              <span id="dist-dot"></span>
+            </div>
+            <div class="dist-ticks" aria-hidden="true"><span id="dist-lo"></span><span>0</span><span id="dist-hi"></span></div>
+          </div>
+          <div class="dist-legend"><span>Prediction</span><span>Middle 50%</span><span>Middle 80%</span><span>Median</span></div>
+        </div>
+        <dl id="dist-quantiles">
+          <div><dt>P10</dt><dd></dd></div><div><dt>P25</dt><dd></dd></div>
+          <div><dt>Median</dt><dd></dd></div><div><dt>P75</dt><dd></dd></div><div><dt>P90</dt><dd></dd></div>
+        </dl>
+      </div>
+      <p id="dist-summary" aria-live="polite" aria-atomic="true"></p>
+      <p class="dist-meaning">The bands show variation in the cohort. The dot always uses the original z score. <a class="ref-link" href="./output-guide.html#measured" target="_blank" rel="noopener noreferrer">How to read the chart</a></p>
+    </div>
+  </section>
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="split">
       <h2 id="guide-title">RNA matrix input guide</h2>

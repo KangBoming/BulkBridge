@@ -239,7 +239,12 @@
     body.replaceChildren(frag);
     $("heat-scroll").hidden=!visible.length;
     $("heat-inspect").hidden=!visible.length;
-    $("heat-inspect").textContent="Select a heatmap cell to read its score in context.";
+    $("heat-inspect").textContent="Select a cell to compare its prediction with measured reference scores.";
+    const picked=BBRange.heatPage(visible);
+    if(picked) {
+      const cell=body.rows[picked.row]?.cells[picked.col+2];
+      if(cell)inspect(cell);
+    }
   }
   function inspect(cell) {
     if (!cell) return;
@@ -251,6 +256,7 @@
     cell.classList.add("inspected");
     cell.tabIndex=0;
     const row=visible[cell.parentElement.sectionRowIndex], i=Number(cell.dataset.column);
+    BBRange.pickHeat(row,i);
     const v=row.values[i], score=row.scores[i], mode=$("heat-scale").value;
     const name=label(row)+" in "+loaded.samples[i];
     const out=$("heat-inspect");
@@ -276,6 +282,7 @@
   }
   function choose(single){
     sampleMode=single;
+    BBRange.switchView(single);
     $("single-view").hidden=!single;
     $("heat-view").hidden=single;
     $("single-mode").setAttribute("aria-pressed",String(single));
@@ -327,6 +334,7 @@
     save(parts.join(""),"image/svg+xml","heatmap-"+(pg+1)+".svg");
   }
   function clear(){
+    BBRange.clear();
     generation++;
     rows=[]; visible=[]; filtered=[]; loaded=undefined;metrics=new Map();pg=0;
     $("heat-head").replaceChildren();
@@ -338,6 +346,7 @@
   function mount(data){
     clear();
     loaded=data;
+    BBRange.mount(data);
     const multiple=data.samples.length>1;
     $("bb-views").hidden=!multiple;
     $("compare-hint").hidden=multiple;

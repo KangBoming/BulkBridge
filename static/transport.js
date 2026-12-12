@@ -24,6 +24,13 @@ function directoryFile(path) {
 }
 
 window.BBPublic = {
+  distributionIndex(bucket) {
+    return directoryFile("reference/index.json?v=" + bucket);
+  },
+  distributionTable(key, digest) {
+    if (!/^[a-z0-9-]{1,64}$/.test(key) || !/^[a-f0-9]{64}$/.test(digest)) throw Error("Bad reference");
+    return directoryFile("reference/" + key + ".tsv?sha=" + digest);
+  },
   validationIndex(bucket) {
     return directoryFile("validation/index.json?v=" + bucket);
   },

@@ -28,7 +28,7 @@
     <h1>How to interpret protein scores</h1>
     <p class="lead">BulkBridge uses human bulk RNA-seq to estimate how abundant each protein is relative to the same protein in your chosen reference cohort.</p>
     <nav class="contents" aria-label="On this page">
-      <a href="#scale-guide">Score meaning</a><a href="#example">Worked example</a><a href="#analysis">Analysis</a><a href="#accuracy">Performance</a><a href="#downloads">Downloads</a>
+      <a href="#scale-guide">Score meaning</a><a href="#measured">Reference bands</a><a href="#example">Worked example</a><a href="#analysis">Analysis</a><a href="#accuracy">Performance</a><a href="#downloads">Downloads</a>
     </nav>
     <section id="scale-guide">
       <h2>What does a z score mean?</h2>
@@ -40,6 +40,14 @@
       </div>
       <p>A negative score means lower predicted abundance than the reference average. Zero does not imply absence. A score of +2 means two SDs above the mean. A z score alone cannot tell you the fold change or absolute concentration.</p>
       <p><strong>Compare the same protein using the same reference.</strong> Each protein has its own scale. A higher z score for one protein than for another cannot tell you which is more abundant. Changing the reference also changes the scale.</p>
+    </section>
+    <section id="measured">
+      <h2>Where does my prediction fall in the reference cohort?</h2>
+      <p>Select a cell in the heatmap or a protein name in <strong>Single sample</strong>. The orange dot shows the predicted z score for that sample. Changing the heatmap to differences leaves the dot on the original reference scale.</p>
+      <p>The box spans the middle 50% of measured scores for that protein (P25–P75). The thin line spans the middle 80% (P10–P90). The dark tick marks the median, which can differ from the mean of zero. The <strong>Ref. band</strong> column gives the approximate position of each prediction.</p>
+      <p>For example, ProCan has measured G6PD values for 943 cell lines. Its 75th and 90th percentiles are +0.563 and +1.306. In the <a href="./#example">synthetic example</a>, the G6PD prediction for Example_1 (+1.328) is just above P90. Example_2 (+0.568) falls between P75 and P90.</p>
+      <p>For each protein, we standardize available measurements from the full reference cohort using the same mean and SD as the predictor. Each distinct cell line, patient or donor contributes equal total weight across its available measurements. We interpolate percentiles using the midpoint of each observation’s cumulative weight interval. Missing measurements are excluded, so the count can vary by protein.</p>
+      <p><strong>These bands describe the reference population.</strong> Predictions may vary less than measured values. The chart cannot establish a sample’s true rank, provide a prediction interval or define a clinical cutoff. Check <a href="#accuracy">OOF performance</a> separately.</p>
     </section>
     <section id="example" class="panel">
       <h2>One protein, two samples</h2>
@@ -94,6 +102,8 @@
       <dl>
         <dt>Download full TSV</dt>
         <dd>Use this file for statistical analysis. It has one row per sample and protein. <code>predicted_protein_z</code> always contains the original reference z score. Use <code>sample_id</code> to join sample metadata, <code>gene_id</code> to identify proteins and <code>reference</code> to verify the cohort. <code>matched_genes</code> counts matched RNA genes in the input sample.</dd>
+        <dt>Scores + reference TSV</dt>
+        <dd>Download every returned protein, including rows hidden by filters. Each row contains the number of distinct reference samples with measurements (<code>n_measured</code>), five measured z score percentiles (<code>p10_z</code> through <code>p90_z</code>, including <code>median_z</code>) and one original predicted z score per submitted sample. Only aggregate reference statistics are shared.</dd>
         <dt>Matrix TSV</dt>
         <dd>Use this file to reproduce the heatmap values for all filtered proteins across all pages. The <code>metric</code> column identifies reference z scores, differences from the submitted sample mean or differences from a named sample. The file includes <code>oof_pearson_r</code> and <code>oof_n</code> when available.</dd>
         <dt>Heatmap SVG</dt>
