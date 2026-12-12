@@ -1,6 +1,16 @@
 # Predict proteins in your browser
 
-The BulkBridge browser app runs on your own CUDA workstation. Select a paired reference, upload one or more human bulk RNA-seq profiles, and download predicted protein z scores. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
+Select a paired reference, upload one or more human bulk RNA-seq profiles and download predicted protein z scores. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
+
+## Use the shared research GPU
+
+[Open BulkBridge](https://kangboming.github.io/BulkBridge/) without signing in. **Load example** fills the form with two synthetic profiles. Choose **Run prediction** to submit a new job. **View example results** shows precomputed predictions separately.
+
+For a new query, upload a UTF-8 CSV or TSV matrix containing at least 10,000 measured reference genes per sample. Use human Ensembl gene IDs, select the correct TPM transformation and choose ProCan, CCLE or Fudan iCCA. A job accepts up to 32 samples and 32 selected proteins in a file of up to 16 MiB. The shared GPU processes one job at a time. Prediction time depends on the selected proteins and queue length.
+
+The browser encrypts the matrix before sending it through a Gradio share connection to the research server. The server decrypts the query to run inference. Keep the tab open and save the TSV before leaving. You can delete completed results immediately. The service expires results automatically after 60 minutes. The research endpoint can be temporarily unavailable while the connection renews.
+
+Use only public, non-sensitive research data approved for this service. Keep identifiable and restricted data in an authorized local environment.
 
 [![Choose an expression matrix, its units, a paired cohort and target proteins.](../assets/browser-setup.png)](../assets/browser-setup.png)
 

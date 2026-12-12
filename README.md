@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/browser.md"><strong>Browser app</strong></a> &nbsp; · &nbsp;
+  <a href="https://kangboming.github.io/BulkBridge/"><strong>Launch BulkBridge</strong></a> &nbsp; · &nbsp;
+  <a href="docs/browser.md">Input guide</a> &nbsp; · &nbsp;
   <a href="docs/inference.md">Inference</a> &nbsp; · &nbsp;
   <a href="data/README.md">Datasets</a> &nbsp; · &nbsp;
   <a href="docs/training.md">Training</a> &nbsp; · &nbsp;
@@ -27,7 +28,8 @@
 
 | Goal | Guide |
 | :--- | :--- |
-| Upload RNA and explore predicted abundance interactively | [Run the browser app on your GPU](docs/browser.md) |
+| Predict proteins online with a new RNA matrix | [Open the web app](https://kangboming.github.io/BulkBridge/) · [Input guide](docs/browser.md) |
+| Process RNA on your own GPU | [Run the local browser app](docs/browser.md#prepare-a-reference-once) |
 | Predict proteins for a new study or a full target panel | [Prepare inputs and run inference](docs/inference.md) |
 | Reproduce the tenfold evaluation | [Training tutorial](docs/training.md) · [Fold assignments](benchmarks/) · [Scoring](docs/evaluation.md) |
 
@@ -37,7 +39,9 @@ cd BulkBridge
 python -m pip install -e '.[web,data,predict]'
 ```
 
-For protein prediction, install the [BulkFormer and TabPFN checkpoints and GPU dependencies](docs/inference.md#installation-and-weights). The browser app is available on the main branch for personal research. It accepts CSV and TSV matrices, displays relative abundance by sample and exports all selected predictions.
+The [web app](https://kangboming.github.io/BulkBridge/) runs on a shared research GPU. Select **Load example** and **Run prediction** to try the full workflow without installing software. **View example results** opens precomputed predictions even when the GPU is unavailable. Use only public, non-sensitive research data that you have permission to submit.
+
+For local prediction, install the [BulkFormer and TabPFN checkpoints and GPU dependencies](docs/inference.md#installation-and-weights). Both interfaces accept CSV and TSV matrices, display relative abundance by sample and export selected predictions.
 
 <details>
 <summary><strong>Preview the browser app with a synthetic RNA query</strong></summary>
