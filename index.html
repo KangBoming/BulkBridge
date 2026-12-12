@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>BulkBridge · Protein abundance prediction</title>
-  <link rel="stylesheet" href="./static/app.css?v=ref-z-1">
+  <link rel="stylesheet" href="./static/app.css?v=eta-1">
   <meta name="referrer" content="no-referrer">
   <script src="./static/transport.js?v=ref-z-1" defer></script>
   <link rel="stylesheet" href="./static/compare.css?v=ref-z-1">
@@ -14,7 +14,7 @@
   <script src="./static/distribution.js?v=ref-z-1" defer></script>
   <script src="./static/compare.js?v=ref-z-1" defer></script>
   <script src="./static/reliability.js?v=ref-z-1" defer></script>
-  <script src="./static/app.js?v=ref-z-1" defer></script>
+  <script src="./static/app.js?v=eta-1" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -172,6 +172,14 @@
         <span id="progress-label"></span>
       </div>
       <progress id="progress" aria-label="Prediction progress"></progress>
+      <div id="eta" hidden>
+        <div class="eta-main">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Estimated time remaining</span>
+          <strong id="eta-value" role="status" aria-atomic="true"></strong>
+        </div>
+        <span id="eta-note"></span>
+      </div>
       <p id="message" role="status"></p>
       <p id="timing" class="hint"></p>
       <div class="split status-actions">

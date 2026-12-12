@@ -19,6 +19,69 @@ const pageSize = 20;
 const hosted = Boolean(byId("demo") || document.querySelector('script[src*="/transport.js"]'));
 const jobId = hosted ? /^[0-9a-f]{64}$/ : /^[A-Za-z0-9_-]{32}$/;
 
+// Use differences between live responses. A reopened job may already be nearly
+// complete, and time spent in the queue or encoding RNA cannot predict throughput.
+const remainingTime = (() => {
+  const limit = 90000;
+  let points = [], total, lastAdvance, staleTimer;
+  function show(value, note) {
+    byId("eta-value").textContent = value;
+    byId("eta-note").textContent = note;
+    byId("eta").hidden = false;
+  }
+  function reset() {
+    window.clearTimeout(staleTimer);
+    points = [];
+    lastAdvance = total = undefined;
+    byId("eta").hidden = true;
+  }
+  function stale() {
+    reset();
+    show("Waiting for an update", "The estimate will refresh when progress resumes.");
+  }
+  function format(seconds) {
+    if (seconds < 60) return "Less than 1 min";
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    return "About " + [h && h + " h", m && m + " min"].filter(Boolean).join(" ");
+  }
+  function update(data, large) {
+    const n = data.completed, now = performance.now();
+    if (data.status === "queued") {
+      reset();
+      return show("In queue", "Timing starts when proteins are being predicted.");
+    }
+    if (data.status !== "running" || !Number.isInteger(n) || n < 0 ||
+        !Number.isInteger(data.total) || data.total <= 0 || n > data.total) return reset();
+    if (!n || n === data.total) {
+      reset();
+      return n ? show("Finishing up", "Preparing the results.") :
+        show("Preparing inputs", "An estimate will appear after the first predictions.");
+    }
+    const prev = points.at(-1);
+    if (prev && (n < prev.n || total !== data.total || now - prev.t >= limit)) reset();
+    total = data.total;
+    if (!points.length || n > points.at(-1).n) lastAdvance = now;
+    if (now - lastAdvance >= limit) return stale();
+    window.clearTimeout(staleTimer);
+    staleTimer = window.setTimeout(stale, limit - (now - lastAdvance));
+    points.push({t:now, n});
+    const cutoff = now - (large ? 240000 : 30000);
+    while (points.length > 2 && points[1].t <= cutoff) points.shift();
+    const elapsed = (now - points[0].t) / 1000, gained = n - points[0].n;
+    if (elapsed < (large ? 18 : 3) || gained < (large ? 3 : 1)) {
+      return show("Estimating…", "Measuring the current prediction speed.");
+    }
+    const rate = gained / elapsed;
+    const perMinute = (60 * rate).toLocaleString("en-US", {maximumFractionDigits:1});
+    show(format((total - n) / rate), perMinute + " proteins/min based on recent progress");
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && points.length && performance.now() - lastAdvance >= limit) stale();
+  });
+  return {reset, update};
+})();
+
 function announce(text = "") {
   byId("notice").textContent = text;
   byId("notice").hidden = !text;
@@ -293,6 +356,7 @@ function displayRows(results, extent) {
 }
 
 function displayResults(data, demo = false) {
+  remainingTime.reset();
   byId("remove").close();
   byId("status").hidden = true;
   byId("prediction").hidden = true;
@@ -320,6 +384,7 @@ function displayResults(data, demo = false) {
 }
 
 function restoreForm() {
+  remainingTime.reset();
   BBCompare.clear();
   window.clearTimeout(pollTimer);
   viewId++;
@@ -354,6 +419,7 @@ function fail(message) {
 }
 
 function showStage(title) {
+  remainingTime.reset();
   byId("inputs").disabled = true;
   byId("prediction").hidden = true;
   byId("stage").textContent = title;
@@ -426,9 +492,10 @@ async function updateJob(reconnect = false) {
     byId("stage").textContent = data.status === "queued" ? "Waiting in queue" : "Predicting proteins";
     byId("message").textContent = data.message || "";
     const large = data.full_panel ?? (data.total > config.max_targets);
+    remainingTime.update(data, large);
     const source = config.references.find((item) => item.id === data.reference);
     byId("timing").textContent = (source ? source.name + " · " : "") +
-      (large ? "Full panels may take several hours. " : "") +
+      (large ? "Timing varies with GPU load. " : "") +
       "Results are available for 24 hours after completion.";
     if (data.total > 0) {
       byId("progress").max = data.total;
@@ -442,6 +509,7 @@ async function updateJob(reconnect = false) {
       fail(error.message);
       return;
     }
+    remainingTime.reset();
     byId("message").textContent = error.message;
     byId("retry").hidden = false;
   }
@@ -558,6 +626,7 @@ function confirmRemoval() {
 }
 
 async function removeJob() {
+  remainingTime.reset();
   const view = ++viewId;
   window.clearTimeout(pollTimer);
   const running = !byId("status").hidden;
