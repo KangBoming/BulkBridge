@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>BulkBridge · Protein abundance prediction</title>
-  <link rel="stylesheet" href="./static/app.css">
+  <link rel="stylesheet" href="./static/app.css?v=18-refs">
   <meta name="referrer" content="no-referrer">
-  <script src="./static/transport.js" defer></script>
-  <script src="./static/app.js" defer></script>
+  <script src="./static/transport.js?v=18-refs" defer></script>
+  <link rel="stylesheet" href="./static/compare.css?v=18-refs">
+  <link rel="stylesheet" href="./static/reliability.css?v=18-refs">
+  <script src="./static/compare.js?v=18-refs" defer></script>
+  <script src="./static/reliability.js?v=18-refs" defer></script>
+  <script src="./static/app.js?v=18-refs" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -31,6 +35,7 @@
         BulkBridge
       </a>
       <div class="links">
+        <button class="text" id="performance-open" type="button">Protein performance</button>
         <button type="button" class="text" id="guide-open">
           <svg class="icon" aria-hidden="true"><use href="#book"/></svg>Input guide
         </button>
@@ -104,6 +109,7 @@
               <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
             </div>
             <p class="hint" id="reference-note"></p>
+            <p id="explore-note" hidden></p>
             <fieldset id="scope">
               <legend>Prediction mode</legend>
               <div class="modes">
@@ -174,6 +180,47 @@
         </div>
         <a class="primary" id="download-results" download>Download full TSV</a>
       </div>
+      <div id="bb-views" role="group" aria-label="Result view">
+        <button type="button" id="heat-mode" aria-pressed="true">Compare samples</button>
+        <button type="button" id="single-mode" aria-pressed="false">Single sample</button>
+      </div>
+      <p class="hint" id="compare-hint" hidden>Submit at least two samples in one matrix to compare predictions in a heatmap.</p>
+      <section id="heat-view" aria-label="Protein comparison" hidden>
+        <div class="bb-tools">
+          <label>Find proteins<input id="heat-query" type="search" placeholder="Symbol or Ensembl ID" autocomplete="off" spellcheck="false"></label>
+          <label>Order proteins by<select id="heat-order">
+            <option value="variation">Largest range</option><option value="name">Name</option>
+            <option value="oof">Highest OOF r</option><option value="input">Original order</option>
+          </select></label>
+          <label>Show values as<select id="heat-scale"></select></label>
+          <label>Color scale<select id="heat-limit">
+            <option value="auto">Auto</option><option value="0.1">±0.1</option><option value="0.5">±0.5</option>
+            <option value="1">±1</option><option value="2">±2</option><option value="3">±3</option>
+          </select></label>
+        </div>
+        <div class="bb-legend">
+          <strong id="heat-caption"></strong>
+          <div class="bb-limits"><span id="heat-min"></span><i></i><span id="heat-max"></span></div>
+        </div>
+        <p id="heat-description" class="hint"></p>
+        <p id="heat-clipped" class="hint" hidden>Colors saturate at the limits. Displayed numbers retain the actual values.</p>
+        <div class="bb-heat-actions">
+          <div class="split pagination"><span id="heat-count" role="status" class="hint"></span>
+            <button class="text" id="heat-prev" type="button">Previous</button>
+            <button class="text" id="heat-next" type="button">Next</button>
+          </div>
+          <div id="heat-exports"><button class="text" type="button" id="heat-export">Matrix TSV</button>
+          <button class="text" type="button" id="heat-svg" title="Download the current heatmap page">Heatmap SVG</button></div>
+        </div>
+        <div id="heat-scroll" role="region" tabindex="0" aria-label="Comparison heatmap. Scroll for additional samples.">
+          <table id="heat-table">
+            <caption class="visually-hidden">Protein scores by sample, with tenfold OOF Pearson correlation when available</caption>
+            <thead><tr id="heat-head"></tr></thead><tbody></tbody>
+          </table>
+        </div>
+        <span id="heat-inspect" class="hint"></span>
+      </section>
+      <div id="single-view">
       <div class="split sample-tools">
         <div class="sample-picker">
           <label for="sample">Sample</label>
@@ -195,9 +242,11 @@
       </div>
       <table>
         <caption class="visually-hidden">Protein predictions for the selected sample</caption>
-        <thead><tr><th>Protein</th><th class="chart-col"><div class="split"><span id="low"></span><span>0</span><span id="high"></span></div></th><th>z score</th></tr></thead>
+        <thead><tr><th>Protein</th><th class="chart-col"><div class="split"><span id="low"></span><span>0</span><span id="high"></span></div></th><th>z score</th><th>OOF r</th></tr></thead>
         <tbody id="scores"></tbody>
       </table>
+      </div>
+      <p class="hint" id="oof-note"></p>
       <div class="split results-foot">
         <button type="button" class="text" id="again">New prediction</button>
         <button type="button" class="text" id="erase">Delete results</button>
@@ -220,6 +269,7 @@ sample_B   17.09            13.99            …</pre>
     <p>Use unique, de-identified sample IDs and nonnegative values in one unit across all samples. Leave missing entries blank or use NA.</p>
     <p>Choose TPM, ln(1 + TPM), log₂(1 + TPM), gene counts, RPKM or FPKM. For counts, RPKM and FPKM, BulkBridge first retains genes matching its 19,973-gene reference, then normalizes each sample to one million. For counts, it first divides each gene’s count by its fixed exon union length (Ensembl release 107, GRCh38) to approximate TPM. Include the full expression profile for these conversions.</p>
     <p>Choose selected proteins for a short run or the full reference panel for a larger prediction. Full panels can take several hours. Copy the private link after submission to return to the job. Download the complete TSV within 24 hours of completion.</p>
+    <p>Use a reference that matches the sample type. Compare a protein across samples within that same reference. <a href="https://github.com/KangBoming/BulkBridge/blob/main/docs/exploratory-references.md" target="_blank" rel="noopener noreferrer">Explore cohort sources and limitations</a>.</p>
     <p>The synthetic example contains two samples in ln(1 + TPM) units. Load it in the form to run the same workflow as an uploaded file.</p>
     <a class="text" href="./example/example.tsv" download="bulkbridge-example.tsv">Download example matrix</a>
   </dialog>

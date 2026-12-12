@@ -3,23 +3,45 @@
 // Only the public encryption key is distributed with the website.
 const publicKey = 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAq5JthWL5j6q4dntc41eEcXhXRrrjAx+FfG8qJQpGeS1rSYYlrqszHYWyZnrvg3oRCahYMaFgxdpO2umlLQbYLmiOi3EIhI0W6qB7tZgBI7yj2RIxbnK2lK9C3r44u7ca1dZ46hQAjBfwcj4aE1Kfer/VK/Q1lZQ2IIY1I3MMbRNFC0h2J52WjV4widDLJu3r/Ra/Rnf3NavMXQ+i8BH3b6LPD8M9JtNwSdo8m8gtwB1MqlncxB0+ZBubkjugJNwvk8WD38vBE1XVuzBSWQ7HEs8FmUkJCEjpVLxpsUl2qZdLt/z+bIH+3icXBonGfsRHKsF5HfXZnqdsEX3BVMdqqYKMQp/dGnCzyFJ3pO7sFbspLuaez6YJ8rTG211ZIOlDdvPSHCHyTopHQiZcexLUXGFw1fNXldIhrALN6jzcZC2HsLWwVLi9OXJMRpCvf04PCLDcJqSRYHjvUIA1QzDIsal6zwEBgO6PuSEW5Y69TUYcDKIM8leYDqmKS6n1rOKnAgMBAAE=';
 const utf = new TextEncoder();
-let service = "";
 const noGPU = "Cannot reach the research GPU. Recheck the connection in a moment.";
-async function connectGPU() {
-  const address = "https://kangboming.github.io/BulkBridge/endpoint.json";
+const endpoints = new Map();
+const connecting = new Map();
+const experimentalReferences = new Set();
+
+function referenceService(cohort) {
+  return experimentalReferences.has(cohort) || /^(cptac-.+|tcga-brca|beat-aml)$/.test(cohort)
+    ? "clinical" : "endpoint";
+}
+
+async function discover(service) {
+  const address = "https://kangboming.github.io/BulkBridge/" + service + ".json";
   const response = await fetch(address + "?check=" + Math.floor(Date.now()/30000), {
     cache:"no-store", credentials:"omit", referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000)
   });
   if (!response.ok) throw Error(noGPU);
   const {url} = await response.json();
   if (!/^https:\/\/[a-z0-9-]+\.gradio\.live$/.test(url)) throw Error(noGPU);
-  service = url;
-  const answer = await gpuCall("ping");
-  return (await answer.json()).online === true;
+  endpoints.set(service, url);
+  return url;
 }
 
-async function gpuCall(op, id, form) {
-  if (!service) throw Error(noGPU);
+function endpointFor(service, refresh = false) {
+  if (connecting.has(service)) return connecting.get(service);
+  if (refresh) endpoints.delete(service);
+  if (endpoints.has(service)) return endpoints.get(service);
+  const pending = discover(service).finally(() => connecting.delete(service));
+  connecting.set(service, pending);
+  return pending;
+}
+
+async function checkGPU(cohort, refresh = false) {
+  const service = referenceService(cohort);
+  const url = await endpointFor(service, refresh);
+  const answer = await gpuCall(url, "ping");
+  return answer.ok && (await answer.json()).online === true;
+}
+
+async function gpuCall(url, op, id, form) {
   const header = {op,ts:Math.round(Date.now()/1000),id};
   let contents = new Uint8Array();
   if (form) {
@@ -49,7 +71,7 @@ async function gpuCall(op, id, form) {
     credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store",redirect:"error",
     signal:AbortSignal.timeout(op==="submit"?240000:op==="get"?120000:18000)
   };
-  const response = await fetch(service+"/v1",options);
+  const response = await fetch(url+"/v1",options);
   if (!response.ok) throw Error(response.status===429?"The server is busy. Retry in one minute.":noGPU);
   const buffer = new Uint8Array(await response.arrayBuffer());
   const result = await crypto.subtle.decrypt({name:"AES-GCM",iv:buffer.slice(0,12),
@@ -63,21 +85,36 @@ async function gpuCall(op, id, form) {
   return Response.json(data,{status});
 }
 
-async function routeRequest(url, options) {
+async function routeRequest(url, options = {}) {
   if (url === "./api/config") {
-    const config = await (await fetch("./catalog.json")).json();
-    config.online = await connectGPU().catch(()=>false);
-    return Response.json(config);
+    const response = await fetch("./catalog.json?v=18-refs");
+    if (!response.ok) throw Error("The reference directory is unavailable.");
+    const catalog = await response.json();
+    experimentalReferences.clear();
+    for (const ref of catalog.references) {
+      if (!ref.experimental) continue;
+      experimentalReferences.add(ref.id);
+      if (catalog.targetIndex) ref.targets = ref.targets.map(i => catalog.targetIndex[i]);
+    }
+    delete catalog.targetIndex;
+    return Response.json(catalog);
   }
-  if (url === "./api/jobs") return gpuCall("submit",undefined,options.body);
+  if (url === "./api/jobs") {
+    const service = referenceService(options.body.get("reference"));
+    const endpoint = await endpointFor(service);
+    return gpuCall(endpoint, "submit", undefined, options.body);
+  }
   if (url.startsWith("./api/jobs/")) {
     const id = url.split("/").pop();
-    if (options.method==="DELETE") return gpuCall("delete",id);
+    const service = id.startsWith("c1a55e01") ? "clinical" : "endpoint";
+    const endpoint = await endpointFor(service, options.refresh);
+    if (options.method==="DELETE") return gpuCall(endpoint, "delete", id);
     try {
-      return await gpuCall("get",id);
-    } catch {
-      if (!await connectGPU()) throw Error(noGPU);
-      return gpuCall("get",id);
+      return await gpuCall(endpoint, "get", id);
+    } catch (error) {
+      const latest = await endpointFor(service, true);
+      if (latest === endpoint) throw error;
+      return gpuCall(latest, "get", id);
     }
   }
   if (url.startsWith("./api/demo/")) return fetch("./example/"+url.split("/").pop()+".json");
