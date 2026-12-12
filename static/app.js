@@ -10,6 +10,10 @@ let example = false;
 let previousUnit;
 let currentJob;
 let activeOption = -1;
+let pollTimer;
+let viewId = 0;
+const pageSize = 20;
+const jobId = /^[0-9a-f]{64}$/;
 
 function announce(text = "") {
   byId("notice").textContent = text;
@@ -36,6 +40,17 @@ async function request(url, options = {}) {
   return response;
 }
 
+function describeUnit() {
+  const unit = byId("unit").value;
+  let note = "Select the unit used in every sample.";
+  if (unit === "counts") {
+    note = "TPM is approximated from counts using fixed human exon union lengths for matched genes.";
+  } else if (unit === "rpkm" || unit === "fpkm") {
+    note = "Matched genes are normalized to one million per sample to obtain TPM.";
+  }
+  byId("unit-note").textContent = note;
+}
+
 function setFile(file, synthetic = false) {
   announce();
   if (file && (!/\.(csv|tsv)$/i.test(file.name) || file.size === 0)) {
@@ -45,7 +60,7 @@ function setFile(file, synthetic = false) {
   }
   if (file && file.size > config.max_mb * 1024 * 1024) {
     setFile();
-    announce("The file exceeds the " + config.max_mb + " MB upload limit.");
+    announce("The file exceeds the " + config.max_mb + " MiB upload limit.");
     return;
   }
   if (example && !synthetic) byId("unit").value = previousUnit;
@@ -60,6 +75,7 @@ function setFile(file, synthetic = false) {
     file ? count(Math.ceil(file.size / 1024)) + " KB" : "";
   if (synthetic) byId("unit").value = "ln1p-tpm";
   byId("unit").disabled = synthetic;
+  describeUnit();
 }
 
 function closeOptions() {
@@ -110,6 +126,18 @@ function selectReference() {
   }
   byId("target").value = "";
   drawSelected();
+  selectMode();
+}
+
+function selectMode() {
+  const full = byId("all").checked;
+  closeOptions();
+  byId("select-targets").hidden = full;
+  byId("full-note").hidden = !full;
+  const size = count(reference.targets.length);
+  byId("panel-size").textContent = "(" + size + ")";
+  byId("full-note").textContent = "Predicting all " + size + " proteins in " + reference.name +
+    " can take several hours. Save the private link after submission to return and download the full TSV.";
 }
 
 function showOptions() {
@@ -180,6 +208,32 @@ function displaySample(data) {
   byId("matched").textContent = count(data.matched_genes[index]) + " matched RNA genes";
   byId("low").textContent = "−" + extent;
   byId("high").textContent = "+" + extent;
+  let page = 0;
+  let filtered = results;
+  function renderPage() {
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, filtered.length);
+    byId("showing").textContent = filtered.length ?
+      count(start + 1) + "–" + count(end) + " of " + count(filtered.length) : "No matching proteins";
+    byId("prev").disabled = page === 0;
+    byId("next").disabled = end >= filtered.length;
+    byId("prev").hidden = byId("next").hidden = filtered.length <= pageSize;
+    displayRows(filtered.slice(start, end), extent);
+  }
+  function filterResults() {
+    const query = byId("filter").value.trim().toUpperCase();
+    filtered = query ? results.filter((p) => (p.symbol || "").toUpperCase().includes(query) ||
+      p.id.toUpperCase().includes(query)) : results;
+    page = 0;
+    renderPage();
+  }
+  byId("filter").oninput = filterResults;
+  byId("prev").onclick = () => { page--; renderPage(); };
+  byId("next").onclick = () => { page++; renderPage(); };
+  filterResults();
+}
+
+function displayRows(results, extent) {
   const rows = byId("scores");
   rows.replaceChildren();
   for (const protein of results) {
@@ -204,6 +258,7 @@ function displaySample(data) {
 }
 
 function displayResults(data, demo = false) {
+  byId("remove").close();
   byId("status").hidden = true;
   byId("prediction").hidden = true;
   byId("results").hidden = false;
@@ -212,10 +267,13 @@ function displayResults(data, demo = false) {
   byId("result-title").textContent = demo ? "Example results" : "Predicted abundance";
   const sampleCount = data.samples.length;
   const origin = demo ? "Precomputed synthetic example · " : example ? "Synthetic example · " : "";
-  byId("summary").textContent = origin + reference.name + " · " +
-    sampleCount + (sampleCount === 1 ? " sample · " : " samples · ") + data.results.length +
+  const source = config.references.find((item) => item.id === data.reference);
+  byId("summary").textContent = origin + (source?.name || data.reference || reference.name) + " · " +
+    sampleCount + (sampleCount === 1 ? " sample · " : " samples · ") + count(data.results.length) +
     (data.results.length === 1 ? " protein" : " proteins") +
-    (demo ? "" : " · Server copy expires after " + config.retention_minutes + " min");
+    (demo ? "" : " · Results expire 24 hours after completion");
+  byId("result-controls").hidden = data.results.length <= pageSize;
+  byId("filter").value = "";
   const samples = byId("sample");
   samples.replaceChildren(...data.samples.map((sample) => new Option(sample, sample)));
   samples.onchange = () => displaySample(data);
@@ -225,15 +283,29 @@ function displayResults(data, demo = false) {
 }
 
 function restoreForm() {
+  window.clearTimeout(pollTimer);
+  viewId++;
+  if (location.hash.startsWith("#job=")) history.replaceState(null, "", location.pathname + location.search);
+  byId("confirm").close();
+  byId("remove").close();
+  byId("private").hidden = true;
+  byId("copied").textContent = "";
+  byId("manual-link").value = "";
+  byId("manual-link").hidden = true;
   byId("status").hidden = true;
   byId("results").hidden = true;
   byId("prediction").hidden = false;
   byId("inputs").disabled = false;
   byId("sample").onchange = null;
+  byId("filter").oninput = null;
+  byId("filter").value = "";
+  byId("prev").onclick = null;
+  byId("next").onclick = null;
   byId("sample").replaceChildren();
   byId("scores").replaceChildren();
   releaseResults();
   byId("download-results").removeAttribute("href");
+  if (currentJob?.startsWith("./api/jobs/")) setFile();
   currentJob = null;
 }
 
@@ -242,29 +314,86 @@ function fail(message) {
   announce(message);
 }
 
-async function updateJob() {
+function showStage(title) {
+  byId("inputs").disabled = true;
+  byId("prediction").hidden = true;
+  byId("stage").textContent = title;
+  byId("progress").removeAttribute("value");
+  byId("progress-label").textContent = "";
+  byId("message").textContent = "";
+  byId("timing").textContent = "";
+  byId("leave").hidden = !currentJob;
+  byId("cancel-job").hidden = !currentJob;
+  byId("retry").hidden = true;
+  byId("status").hidden = false;
+  byId("stage").focus();
+}
+
+function openJob(id) {
+  if (!jobId.test(id)) return fail("Invalid private job link. Check that you copied the entire link.");
+  currentJob = "./api/jobs/" + id;
+  history.replaceState(null, "", "#job=" + id);
+  byId("private").hidden = false;
+  showStage("Retrieving your prediction");
+  updateJob();
+}
+
+function loadPrivateLink() {
+  const hash = location.hash;
+  restoreForm();
+  setFile();
+  if (hash.startsWith("#job=")) openJob(hash.slice(5));
+}
+
+async function copyPrivateLink() {
+  const link = location.href;
+  const view = viewId;
+  try {
+    await navigator.clipboard.writeText(link);
+    if (view === viewId) byId("copied").textContent = "Private link copied.";
+  } catch {
+    if (view !== viewId) return;
+    byId("copied").textContent = "Select and copy the private link below.";
+    const field = byId("manual-link");
+    field.value = link;
+    field.hidden = false;
+    field.select();
+  }
+}
+
+async function updateJob(reconnect = false) {
+  const view = viewId;
   byId("retry").hidden = true;
   try {
+    if (reconnect) await request("./api/config");
+    if (view !== viewId) return;
     const response = await request(currentJob);
     const data = await response.json();
+    if (view !== viewId) return;
     if (data.status === "completed") {
       displayResults(data);
       return;
     }
-    if (data.status === "failed") {
+    if (["failed", "cancelled", "canceled"].includes(data.status)) {
       fail(data.message || "Prediction failed. Check the input matrix and try again.");
       return;
     }
     byId("stage").textContent = data.status === "queued" ? "Waiting in queue" : "Predicting proteins";
     byId("message").textContent = data.message || "";
+    const large = data.total > config.max_targets;
+    const source = config.references.find((item) => item.id === data.reference);
+    byId("timing").textContent = (source ? source.name + " · " : "") +
+      (large ? "Full panels may take several hours. " : "") +
+      "Results are available for 24 hours after completion.";
     if (data.total > 0) {
       byId("progress").max = data.total;
       byId("progress").value = data.completed;
-      byId("progress-label").textContent = data.completed + " / " + data.total;
+      byId("progress-label").textContent = count(data.completed) + " / " + count(data.total);
     }
-    window.setTimeout(updateJob, 2200);
+    pollTimer = window.setTimeout(updateJob, large ? 20000 : 2500);
   } catch (error) {
-    if (error.status === 404) {
+    if (view !== viewId) return;
+    if (error.status === 404 || error.status === 410) {
       fail(error.message);
       return;
     }
@@ -277,33 +406,36 @@ function predict(event) {
   event.preventDefault();
   if (!config.online) return;
   if (!upload) return announce("Choose an RNA matrix or load the synthetic example.");
-  if (!selected.size) return announce("Select at least one target protein.");
+  if (!byId("all").checked && !selected.size) return announce("Select at least one target protein.");
   announce();
   if (example) submitPrediction();
-  else byId("confirm").showModal();
+  else {
+    byId("rna-only").checked = false;
+    byId("consent").disabled = true;
+    byId("confirm").showModal();
+  }
 }
 
 async function submitPrediction() {
+  if (!example && !byId("rna-only").checked) return;
   byId("confirm").close();
+  const view = ++viewId;
   const body = new FormData();
+  body.set("platform", "bulk-rna-seq");
   body.set("reference", reference.id);
   body.set("unit", byId("unit").value);
-  body.set("targets", [...selected.keys()].join(","));
+  body.set("targets", byId("all").checked ? "all" : [...selected.keys()].join(","));
   body.set("file", upload);
-  byId("inputs").disabled = true;
-  byId("prediction").hidden = true;
-  byId("stage").textContent = "Submitting profiles";
-  byId("progress").removeAttribute("value");
-  byId("progress-label").textContent = "";
-  byId("message").textContent = "";
-  byId("status").hidden = false;
-  byId("stage").focus();
+  showStage("Submitting profiles");
+  byId("timing").textContent = "Keep this tab open until your private link is available.";
   try {
     const response = await request("./api/jobs", {method: "POST", headers: {"X-BulkBridge": "1"}, body});
     const job = await response.json();
-    currentJob = "./api/jobs/" + encodeURIComponent(job.id);
-    updateJob();
+    if (view !== viewId) return;
+    upload = null;
+    openJob(job.id);
   } catch (error) {
+    if (view !== viewId) return;
     if (error.status === 503) setAvailability(false);
     fail(error.message);
   }
@@ -333,15 +465,16 @@ async function checkAvailability() {
 }
 
 async function showDemo() {
+  const view = ++viewId;
   announce();
   byId("inputs").disabled = true;
   byId("demo").textContent = "Loading example…";
   try {
     currentJob = "./api/demo/" + encodeURIComponent(reference.id);
     const data = await (await request(currentJob)).json();
-    displayResults(data, true);
+    if (view === viewId) displayResults(data, true);
   } catch (error) {
-    fail(error.message);
+    if (view === viewId) fail(error.message);
   } finally {
     byId("inputs").disabled = false;
     byId("demo").textContent = "View example results";
@@ -360,18 +493,42 @@ async function loadExample() {
   }
 }
 
-async function removeResults() {
-  byId("erase").disabled = true;
-  byId("again").disabled = true;
+function confirmRemoval() {
+  const running = !byId("status").hidden;
+  byId("remove-title").textContent = running ? "Cancel this job?" : "Delete these results?";
+  byId("remove-note").textContent = running ?
+    "The prediction will stop and its private link will expire. This cannot be undone." :
+    "This deletes the server copy and disables your private link. Download the TSV first if you need a copy.";
+  byId("remove-confirm").textContent = running ? "Cancel job" : "Delete results";
+  byId("remove").showModal();
+}
+
+async function removeJob() {
+  const view = ++viewId;
+  window.clearTimeout(pollTimer);
+  const running = !byId("status").hidden;
+  const dialog = byId("remove");
+  byId("remove-confirm").disabled = true;
+  byId("keep").disabled = true;
+  dialog.oncancel = (event) => event.preventDefault();
   try {
     await request(currentJob, {method: "DELETE", headers: {"X-BulkBridge": "1"}});
+    if (view !== viewId) return;
     restoreForm();
-    setFile();
+    checkAvailability();
   } catch (error) {
+    if (view !== viewId) return;
+    if (error.status === 404 || error.status === 410) {
+      fail(error.message);
+      return;
+    }
+    dialog.close();
     announce(error.message);
+    if (running) updateJob();
   } finally {
-    byId("erase").disabled = false;
-    byId("again").disabled = false;
+    dialog.oncancel = null;
+    byId("remove-confirm").disabled = false;
+    byId("keep").disabled = false;
   }
 }
 
@@ -413,14 +570,15 @@ async function start() {
       const source = r.id === "fudan-icca" ? "tumors" : "cell lines";
       return new Option(r.name + " · " + source, r.id);
     }));
-    byId("limits").textContent = "Ensembl gene IDs · CSV or TSV · " + config.max_mb + " MB max";
-    const privacy = "Keep this tab open to download your results. Server copies expire after " +
-      config.retention_minutes + " minutes.";
+    byId("limits").textContent = "Ensembl gene IDs · CSV or TSV · " + config.max_mb + " MiB max";
+    const privacy = "Keep the job link private. Results expire 24 hours after completion.";
     byId("retention").textContent = "Public or de-identified research data only. Uploads are encrypted in your browser and processed on the research GPU. " + privacy;
     byId("privacy").textContent = privacy;
     setAvailability(config.online);
     byId("requirements").textContent = "Include at least " + count(config.min_genes) + " matched genes per sample. " +
-      "The upload limit is " + config.max_samples + " samples and " + config.max_mb + " MB per file.";
+      "The upload limit is " + config.max_samples + " samples and " + config.max_mb + " MiB per file.";
+    byId("selected-range").textContent = "(1–" + config.max_targets + ")";
+    describeUnit();
     selectReference();
   } catch (error) {
     byId("health").textContent = "GPU status unavailable";
@@ -432,7 +590,10 @@ async function start() {
   byId("demo").onclick = showDemo;
   byId("check").onclick = checkAvailability;
   byId("cancel").onclick = () => byId("confirm").close();
+  byId("rna-only").onchange = () => { byId("consent").disabled = !byId("rna-only").checked; };
   byId("consent").onclick = submitPrediction;
+  byId("unit").onchange = describeUnit;
+  byId("scope").onchange = selectMode;
   byId("file-input").onchange = (event) => setFile(event.target.files[0]);
   byId("pick-file").onclick = () => byId("file-input").click();
   byId("remove-file").onclick = () => setFile();
@@ -461,15 +622,18 @@ async function start() {
     byId("target").focus();
   };
   byId("prediction").onsubmit = predict;
-  byId("retry").onclick = updateJob;
-  byId("again").onclick = () => {
-    const demo = byId("erase").hidden;
+  byId("retry").onclick = () => updateJob(true);
+  byId("copy").onclick = copyPrivateLink;
+  byId("leave").onclick = byId("again").onclick = () => {
     restoreForm();
-    if (!demo) setFile();
     checkAvailability();
   };
-  byId("erase").onclick = removeResults;
+  byId("cancel-job").onclick = byId("erase").onclick = confirmRemoval;
+  byId("keep").onclick = () => byId("remove").close();
+  byId("remove-confirm").onclick = removeJob;
   byId("inputs").disabled = false;
+  window.addEventListener("hashchange", loadPrivateLink);
+  if (location.hash.startsWith("#job=")) loadPrivateLink();
 }
 
 start();

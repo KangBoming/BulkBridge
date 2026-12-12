@@ -26,7 +26,16 @@ async function gpuCall(op, id, form) {
     const multipart = new Response(form);
     header.type = multipart.headers.get("Content-Type");
     contents = new Uint8Array(await multipart.arrayBuffer());
+    if (typeof CompressionStream === "function" && contents.length > 65536) {
+      const stream = new Blob([contents]).stream().pipeThrough(new CompressionStream("gzip"));
+      const packed = new Uint8Array(await new Response(stream).arrayBuffer());
+      if (packed.length < contents.length) {
+        header.gzip = true;
+        contents = packed;
+      }
+    }
   }
+  header.compressedReply = typeof DecompressionStream === "function";
   const rsa = await crypto.subtle.importKey("spki",Uint8Array.from(atob(publicKey),c=>c.charCodeAt(0)),
     {name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
   const rawKey = crypto.getRandomValues(new Uint8Array(32));
@@ -38,14 +47,18 @@ async function gpuCall(op, id, form) {
   const options = {
     method:"POST",body:new Blob([wrapped,iv,encrypted],{type:"application/octet-stream"}),
     credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store",redirect:"error",
-    signal:AbortSignal.timeout(op==="submit"?105000:18000)
+    signal:AbortSignal.timeout(op==="submit"?240000:op==="get"?120000:18000)
   };
   const response = await fetch(service+"/v1",options);
   if (!response.ok) throw Error(response.status===429?"The server is busy. Retry in one minute.":noGPU);
   const buffer = new Uint8Array(await response.arrayBuffer());
   const result = await crypto.subtle.decrypt({name:"AES-GCM",iv:buffer.slice(0,12),
     additionalData:utf.encode("response-v1")},session,buffer.slice(12));
-  const {status,data} = JSON.parse(new TextDecoder().decode(result));
+  const bytes = new Uint8Array(result);
+  const text = bytes[0]===31 && bytes[1]===139 ?
+    await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text() :
+    new TextDecoder().decode(result);
+  const {status,data} = JSON.parse(text);
   if (status===204) return new Response(null,{status});
   return Response.json(data,{status});
 }
@@ -58,7 +71,14 @@ async function routeRequest(url, options) {
   }
   if (url === "./api/jobs") return gpuCall("submit",undefined,options.body);
   if (url.startsWith("./api/jobs/")) {
-    return gpuCall(options.method==="DELETE"?"delete":"get",url.split("/").pop());
+    const id = url.split("/").pop();
+    if (options.method==="DELETE") return gpuCall("delete",id);
+    try {
+      return await gpuCall("get",id);
+    } catch {
+      if (!await connectGPU()) throw Error(noGPU);
+      return gpuCall("get",id);
+    }
   }
   if (url.startsWith("./api/demo/")) return fetch("./example/"+url.split("/").pop()+".json");
   return fetch(url,{cache:"no-store",...options});

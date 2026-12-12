@@ -42,7 +42,7 @@
     <div class="intro split">
       <div>
         <h1>Predict protein abundance</h1>
-        <p>Translate human bulk RNA-seq profiles into relative protein abundance estimates.</p>
+        <p>Estimate relative protein abundance from <strong>human bulk RNA-seq</strong> profiles.</p>
       </div>
       <canvas id="bridge" height="216" width="772" aria-hidden="true"></canvas>
     </div>
@@ -70,7 +70,7 @@
               <input type="file" hidden id="file-input" accept=".tsv,.csv">
               <button type="button" id="pick-file">
                 <svg class="upload" aria-hidden="true"><use href="#file"/></svg>
-                <strong>Drop your matrix here</strong>
+                <strong>Drop your RNA-seq matrix here</strong>
                 <span class="hint" id="limits">CSV or TSV</span>
                 <span class="browse">Choose file</span>
               </button>
@@ -81,15 +81,20 @@
                 <button type="button" id="remove-file" class="text">Remove file</button>
               </div>
             </div>
+            <p class="hint" id="assay">Human bulk RNA-seq only. Microarray data are unsupported.</p>
             <label for="unit">Expression units</label>
             <div class="select">
-              <select id="unit">
+              <select id="unit" aria-describedby="unit-note">
                 <option value="tpm">TPM</option>
                 <option value="ln1p-tpm">ln(1 + TPM)</option>
                 <option value="log2p1-tpm">log₂(1 + TPM)</option>
+                <option value="counts">Raw gene counts</option>
+                <option value="rpkm">RPKM</option>
+                <option value="fpkm">FPKM</option>
               </select>
               <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
             </div>
+            <p class="hint" id="unit-note" aria-live="polite"></p>
           </section>
           <section>
             <div class="section-title"><h2>Prediction settings</h2></div>
@@ -99,18 +104,32 @@
               <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
             </div>
             <p class="hint" id="reference-note"></p>
-            <div class="split target-heading">
-              <label for="target">Target proteins</label>
-              <span id="target-count" class="hint" aria-live="polite"></span>
+            <fieldset id="scope">
+              <legend>Prediction mode</legend>
+              <div class="modes">
+                <label><input type="radio" name="scope" value="selected" id="partial" checked>
+                  <span>Selected proteins <small id="selected-range"></small></span>
+                </label>
+                <label><input type="radio" name="scope" value="all" id="all">
+                  <span>Full panel <small id="panel-size"></small></span>
+                </label>
+              </div>
+            </fieldset>
+            <p id="full-note" class="hint" hidden></p>
+            <div id="select-targets">
+              <div class="split target-heading">
+                <label for="target">Target proteins</label>
+                <span id="target-count" class="hint" aria-live="polite"></span>
+              </div>
+              <div id="search">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+                <input id="target" role="combobox" aria-controls="options" aria-expanded="false" aria-autocomplete="list"
+                       placeholder="Search by gene symbol or Ensembl ID" autocomplete="off" spellcheck="false">
+                <ul id="options" role="listbox" aria-label="Matching proteins" hidden></ul>
+              </div>
+              <div id="selected"></div>
+              <button type="button" id="clear" class="text">Clear all</button>
             </div>
-            <div id="search">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-              <input id="target" role="combobox" aria-controls="options" aria-expanded="false" aria-autocomplete="list"
-                     placeholder="Search by gene symbol or Ensembl ID" autocomplete="off" spellcheck="false">
-              <ul id="options" role="listbox" aria-label="Matching proteins" hidden></ul>
-            </div>
-            <div id="selected"></div>
-            <button type="button" id="clear" class="text">Clear all</button>
           </section>
         </div>
         <div class="form-footer split">
@@ -122,6 +141,17 @@
         </div>
       </fieldset>
     </form>
+    <div id="private" hidden>
+      <div class="split private-row">
+        <div>
+          <strong>Save your private link</strong>
+          <p class="hint">Reopen this job to check progress or download results. Anyone with this link can access or cancel the job.</p>
+        </div>
+        <button type="button" class="text" id="copy">Copy private link</button>
+      </div>
+      <p id="copied" class="hint" role="status"></p>
+      <input id="manual-link" aria-label="Private job link" type="text" readonly hidden>
+    </div>
     <section class="panel output" id="status" hidden>
       <div class="split">
         <h2 id="stage" tabindex="-1">Submitting profiles</h2>
@@ -129,8 +159,12 @@
       </div>
       <progress id="progress" aria-label="Prediction progress"></progress>
       <p id="message" role="status"></p>
-      <p class="hint">Keep this tab open while your job runs.</p>
-      <button type="button" class="text" id="retry" hidden>Reconnect to job</button>
+      <p id="timing" class="hint"></p>
+      <div class="split status-actions">
+        <button type="button" class="text" id="retry" hidden>Reconnect to job</button>
+        <button type="button" class="text" id="leave" hidden>New prediction</button>
+        <button type="button" class="text" id="cancel-job" hidden>Cancel job</button>
+      </div>
     </section>
     <section class="panel output" id="results" hidden>
       <div class="split results-head">
@@ -138,7 +172,7 @@
           <h2 id="result-title" tabindex="-1">Predicted abundance</h2>
           <p id="summary" class="hint"></p>
         </div>
-        <a class="primary" id="download-results" download>Download TSV</a>
+        <a class="primary" id="download-results" download>Download full TSV</a>
       </div>
       <div class="split sample-tools">
         <div class="sample-picker">
@@ -151,6 +185,14 @@
         <span id="matched" class="hint"></span>
       </div>
       <p id="scale">A z score of +1 is one standard deviation above that protein’s reference mean.</p>
+      <div class="split result-controls" id="result-controls">
+        <input id="filter" type="search" aria-label="Filter results by symbol or Ensembl ID" placeholder="Filter by symbol or Ensembl ID" spellcheck="false" autocomplete="off">
+        <div class="split pagination">
+          <span id="showing" class="hint" role="status"></span>
+          <button type="button" class="text" id="prev">Previous</button>
+          <button type="button" class="text" id="next">Next</button>
+        </div>
+      </div>
       <table>
         <caption class="visually-hidden">Protein predictions for the selected sample</caption>
         <thead><tr><th>Protein</th><th class="chart-col"><div class="split"><span id="low"></span><span>0</span><span id="high"></span></div></th><th>z score</th></tr></thead>
@@ -168,13 +210,16 @@
       <h2 id="guide-title">RNA matrix input guide</h2>
       <form method="dialog"><button class="text" aria-label="Close guide"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
     </div>
+    <p>Use human bulk RNA-seq data only. Microarray intensities and single-cell expression matrices are unsupported.</p>
     <p>Upload one UTF-8 CSV or TSV file. Put sample IDs in the first column and human Ensembl gene IDs in the first row, or transpose the matrix. Gene IDs can include a version suffix.</p>
     <pre>sample_id  ENSG00000100097  ENSG00000172757  …
 sample_A   14.28            22.53            …
 sample_B   17.09            13.99            …</pre>
     <p class="hint">Excerpt from a TPM matrix</p>
     <p id="requirements"></p>
-    <p>Use unique, de-identified sample IDs and nonnegative values in one unit across all samples. Leave missing entries blank or use NA. Convert raw counts to TPM before uploading.</p>
+    <p>Use unique, de-identified sample IDs and nonnegative values in one unit across all samples. Leave missing entries blank or use NA.</p>
+    <p>Choose TPM, ln(1 + TPM), log₂(1 + TPM), gene counts, RPKM or FPKM. For counts, RPKM and FPKM, BulkBridge first retains genes matching its 19,973-gene reference, then normalizes each sample to one million. For counts, it first divides each gene’s count by its fixed exon union length (Ensembl release 107, GRCh38) to approximate TPM. Include the full expression profile for these conversions.</p>
+    <p>Choose selected proteins for a short run or the full reference panel for a larger prediction. Full panels can take several hours. Copy the private link after submission to return to the job. Download the complete TSV within 24 hours of completion.</p>
     <p>The synthetic example contains two samples in ln(1 + TPM) units. Load it in the form to run the same workflow as an uploaded file.</p>
     <a class="text" href="./example/example.tsv" download="bulkbridge-example.tsv">Download example matrix</a>
   </dialog>
@@ -182,9 +227,20 @@ sample_B   17.09            13.99            …</pre>
     <h2 id="confirm-title">Confirm research data upload</h2>
     <p>Submit only public or de-identified research data that you have permission to share with this server. Your browser encrypts the matrix before it passes through Gradio to the BulkBridge research server. Do not upload identifiable, sensitive or restricted data.</p>
     <p id="privacy"></p>
+    <label class="attest"><input type="checkbox" id="rna-only" required autocomplete="off">
+      <span>I confirm this file contains human bulk RNA-seq data.</span>
+    </label>
     <div class="split">
       <button type="button" id="cancel" class="text" autofocus>Cancel</button>
-      <button type="button" id="consent" class="primary">Upload and run</button>
+      <button type="button" id="consent" class="primary" disabled>Upload and run</button>
+    </div>
+  </dialog>
+  <dialog id="remove" aria-labelledby="remove-title">
+    <h2 id="remove-title">Cancel this job?</h2>
+    <p id="remove-note"></p>
+    <div class="split">
+      <button type="button" id="keep" class="text" autofocus>Go back</button>
+      <button type="button" id="remove-confirm" class="primary">Cancel job</button>
     </div>
   </dialog>
 </body>
