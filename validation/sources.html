@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Reference guide · BulkBridge</title>
+  <style>
+    * { box-sizing:border-box }
+    :root {
+      --ink:#162f40; --muted:#566d7c; --line:#dce4e8; --teal:#086d71; --soft:#e7f4f3;
+      font:16px/1.5 Inter,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); background:#f5f8fa;
+    }
+    body,h1,p { margin:0 }
+    [hidden] { display:none!important }
+    .wrap { width:min(1080px,92%); margin:auto }
+    .split,nav,nav div,.brand,.filters,.folds { display:flex; align-items:center; gap:14px }
+    .split,nav { justify-content:space-between; flex-wrap:wrap }
+    header { background:#fff; border-bottom:1px solid var(--line) }
+    nav { min-height:74px; padding:14px 0 }
+    nav div { gap:22px; flex-wrap:wrap }
+    a,button { cursor:pointer; color:var(--teal); text-decoration:none; font-weight:600; font-size:.93rem }
+    a:hover,button:hover { text-decoration:underline; text-underline-offset:4px }
+    .brand { font-size:1.43rem; font-weight:700; letter-spacing:-.045em; gap:10px; color:var(--ink) }
+    .brand svg { width:37px; height:37px }
+    .brand:hover { text-decoration:none }
+    h1 { margin:32px 0 10px; font-size:clamp(2rem,3.5vw,2.68rem); letter-spacing:-.043em; line-height:1.16; font-weight:650 }
+    p { color:var(--muted) }
+    #summary { font-size:1.05rem }
+    .panel { margin:24px 0 16px; border:1px solid var(--line); background:#fff; border-radius:18px; box-shadow:0 5px 22px #1c415109 }
+    .toolbar { padding:20px 24px }
+    .filters { flex-wrap:wrap; gap:12px 18px }
+    label { display:flex; align-items:center; gap:8px; font-size:.92rem; font-weight:600 }
+    select,input,button { font-family:inherit; font-size:.92rem; color:inherit }
+    input[type=search],select { background:#fff; min-height:40px; border:1px solid #b6c7ce; border-radius:8px; padding:7px 10px; min-width:0 }
+    input[type=checkbox] { width:17px; height:17px; accent-color:var(--teal); margin:0 }
+    :focus-visible { outline:3px solid #74bdbb; outline-offset:3px }
+    .toolbar input[type=search] { width:min(100%,244px) }
+    table { width:100%; border-spacing:0; font-size:.92rem; font-variant-numeric:tabular-nums }
+    td,th { text-align:left; border-top:1px solid #e5ecef; padding:15px 12px }
+    th:first-child { padding-left:24px }
+    th:last-child,td:last-child { padding-right:24px }
+    tbody th { overflow-wrap:anywhere; font-weight:600 }
+    thead th { background:#f3f7f9; font-size:.89rem; font-weight:600; color:#47606f }
+    tbody tr:hover { background:#f8fbfc }
+    .numeric { text-align:right }
+    .badge { display:inline-block; padding:3px 9px; border-radius:6px; color:#526978; background:#edf2f5; font-size:.88rem; font-weight:600 }
+    .complete { --fill:#258887 }
+    .running { --fill:#4f83a8 }
+    .queued { --fill:#d48454 }
+    .complete .badge { background:var(--soft); color:#076264 }
+    .running .badge { background:#eaf2fb; color:#2b618e }
+    .queued .badge { background:#fdf0e5; color:#945225 }
+    .folds { gap:9px; white-space:nowrap }
+    .meter { display:flex; width:70px; height:11px; gap:2px }
+    .meter i { flex:1; background:#e1e9ed; border-radius:1px }
+    .meter i.done { background:var(--fill,#708897) }
+    .open { color:var(--teal); font-weight:600 }
+    .open::before { display:inline-block; width:7px; height:7px; border-radius:50%; background:#15816f; content:""; margin-right:7px; vertical-align:2px }
+    .muted { color:var(--muted) }
+    .footer { padding:14px 24px; border-top:1px solid var(--line); font-size:.9rem; color:var(--muted) }
+    .footer button { background:none; border:0; padding:0; color:var(--teal) }
+    .footer button:disabled { opacity:.55; cursor:wait }
+    .caption { font-size:.91rem; max-width:98ch; padding-bottom:34px }
+    .caption strong { color:var(--ink) }
+    @media(max-width:950px) {
+      .meter { display:none }
+      td,th { padding:14px 8px }
+      .toolbar,.footer { padding:16px }
+      th:first-child { padding-left:16px }
+      th:last-child,td:last-child { padding-right:16px }
+    }
+    @media(max-width:760px) {
+      nav { justify-content:center }
+      nav div { justify-content:center; gap:10px 18px }
+      .filters { flex:1 1 100%; justify-content:space-between }
+      input[type=search],select { font-size:1rem }
+      .toolbar input[type=search] { width:100% }
+      .toolbar,.footer { gap:12px }
+      table,tbody { display:block }
+      thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+      tbody tr { display:grid; grid-template-columns:repeat(3,1fr); gap:12px 5px; padding:15px; border-top:1px solid var(--line) }
+      tbody th:first-child { grid-column:1/-1; padding:0; font-size:1.03rem }
+      td,th,td:last-child { border:0; padding:0 }
+      td,.numeric { text-align:left }
+      td::before { content:attr(data-label); display:block; color:var(--muted); font-size:.875rem; margin-bottom:4px }
+      .badge { padding:0 3px; font-size:.875rem }
+      .folds { line-height:1.5 }
+      .score { grid-area:2/3 }
+      .open::before { display:none }
+    }
+    @media(max-width:410px) {
+      .filters label { width:100%; justify-content:flex-start }
+      select { flex:1 }
+      tbody tr { grid-template-columns:1.1fr .85fr 1fr; padding:13px 10px }
+      .footer { font-size:.875rem }
+    }
+  </style>
+<style>
+.guide {max-width:1050px;margin:0 auto 50px}
+.guide h2{font-size:1.45rem;margin:38px 0 10px;letter-spacing:-.025em}
+.guide h3{margin:24px 0 0}.guide p{line-height:1.65;color:#415c6b}
+.guide p{margin:12px 0}.guide a{color:#066965;text-decoration:underline;text-underline-offset:.16em}
+.source-table{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:white}
+.source-table td,.source-table th{vertical-align:top;font-size:.925rem}
+.source-table td:first-child{font-weight:600;padding-left:22px;min-width:165px}
+.source-table th:first-child{min-width:162px}
+.source-table tr:first-child th{border:0}
+.source-table td:last-child{width:55%}
+.source-table td:not(:last-child){text-align:left}
+@media(max-width:800px){
+.source-table tr{display:block;padding:14px;border-top:1px solid var(--line)}
+.source-table table,.source-table tbody{display:block}
+.source-table tr:first-child{display:none}
+.source-table td,.source-table td:first-child,.source-table td:last-child{display:block;border:0;width:100%;padding:3px 0;min-width:0;overflow-wrap:anywhere}
+.source-table td:before{display:none}
+.source-table td:first-child{font-size:1rem}
+.source-table td:nth-child(2),.source-table td:nth-child(3){display:inline-block;width:auto;margin:0 16px 6px 0;color:var(--muted)}
+.source-table td:nth-child(2):after{content:" profiles"}
+.source-table td:nth-child(3):after{content:" proteins"}
+}
+</style></head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a href="../" class="brand" aria-label="BulkBridge home">
+        <svg viewBox="0 0 40 38" aria-hidden="true">
+          <g fill="none" stroke-width="4.5" stroke-linecap="round">
+            <path stroke="#126f79" d="M4 30V16m8 11V8m8 16V5m8 23V11m8 21V18"/>
+            <path stroke="#e48154" d="M4 8v1m8 24v1m8-3v1m8 2v.5M36 9v1"/>
+          </g>
+        </svg>BulkBridge
+      </a>
+      <div>
+        <a href="./">Reference status</a>
+        <a href="../">Back to predictor</a>
+      </div>
+    </nav>
+  </header>
+
+<main class="wrap"><article class="guide"><h1>Choosing a reference</h1>
+<p>Match the tissue, disease and assay to your RNA-seq samples. Compare the same protein across samples scored with a single reference. For research use only.</p>
+<p><a href="./">Check tenfold validation and availability</a> · <a href="#primary">Original panels</a> · <a href="#tumor">Cancer studies</a> · <a href="#cells">Cultured cells</a> · <a href="#nat">Adjacent tissues</a></p>
+<h2 id="primary">Original panels</h2>
+<p><a href="https://doi.org/10.1016/j.ccell.2022.06.010">ProCan</a> and <a href="https://doi.org/10.1016/j.cell.2019.12.023">CCLE</a> represent cultured cancer cell lines. <a href="https://doi.org/10.1016/j.ccell.2021.12.006">Fudan iCCA</a> represents intrahepatic cholangiocarcinoma tumors. See the <a href="https://github.com/KangBoming/BulkBridge/blob/main/data/README.md">reference data guide</a> for these three panels.</p>
+<h2>How performance is measured</h2>
+<p>Each reference uses frozen BulkFormer-147M representations, RNA principal components and a separate TabPFN-3.5 regressor for each protein. All profiles from the same biological identity stay in the same fold. RNA principal components and protein standardization use training profiles only. The rank is capped at 192 and constrained by the smallest training fold.</p>
+<p>After ten folds, each protein has a Pearson correlation across held-out profiles with observed abundance. Q² uses the corresponding training-fold protein mean as its baseline. Repeated profiles share the weight of one biological identity. These estimates describe within-cohort prediction. They can be imprecise in small panels and do not establish performance in other cohorts.</p>
+<h2 id="tumor">Cancer references</h2>
+<p>These 15 references extend the paired RNA–protein datasets available for research with BulkBridge. The sample and protein counts describe the reference panels. They do not measure predictive accuracy.</p>
+<p>Choose a reference that matches the tumor type, specimen and assay as closely as possible. A score of +1 indicates one reference standard deviation above the mean for that protein. Compare scores for the <strong>same protein within one reference</strong>. Different assays, reference pools and study populations can shift the scale. These estimates are for research only.</p>
+<div class="source-table"><table>
+<tr><th>Reference</th><th>Patients</th><th>Proteins</th><th>Data sources</th><th>Measurement and interpretation</th></tr>
+<tr><td>CPTAC · Pancreatic ductal adenocarcinoma</td><td>139</td><td>7,618</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000270">PDC000270</a>, <a href="https://doi.org/10.1016/j.cell.2021.08.023">Cao et al.</a></td><td>One pooled protein reference. RNA includes 134 RSEM and 5 STAR profiles.</td></tr>
+<tr><td>CPTAC · Breast cancer</td><td>122</td><td>8,744</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000120">PDC000120</a>, <a href="https://doi.org/10.1016/j.cell.2020.10.036">Krug et al.</a></td><td>One prospective protein report. One RNA profile was recovered from author-reported FPKM alongside 121 RSEM profiles.</td></tr>
+<tr><td>TCGA · Breast cancer (iTRAQ)</td><td>105</td><td>8,291</td><td><a href="https://portal.gdc.cancer.gov/projects/TCGA-BRCA">TCGA-BRCA</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000173">PDC000173</a>, <a href="https://www.nature.com/articles/nature18003">Mertins et al.</a></td><td>Unshared-peptide ratios to an internal reference. RNA and proteomics match by participant and tissue, with separate assay aliquots.</td></tr>
+<tr><td>CPTAC · Lung adenocarcinoma</td><td>111</td><td>9,174</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000153">PDC000153</a></td><td>The reference pool combines tumor and adjacent tissue. The paired profiles used here are tumors.</td></tr>
+<tr><td>CPTAC · Lung squamous cell carcinoma</td><td>110</td><td>9,656</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000234">PDC000234</a></td><td>Ratios use the study-wide squamous tumor reference. Analyze separately from lung adenocarcinoma.</td></tr>
+<tr><td>CPTAC · Head and neck squamous cell carcinoma</td><td>110</td><td>8,285</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000221">PDC000221</a></td><td>Ratios use the head and neck study pool. They do not share the lung squamous reference.</td></tr>
+<tr><td>CPTAC · Colon adenocarcinoma</td><td>96</td><td>5,924</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000116">PDC000116</a></td><td>Protein ratios use the ColonRef pool. This reference covers colon tumors.</td></tr>
+<tr><td>CPTAC · High-grade serous ovarian carcinoma</td><td>82</td><td>7,140</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000118">PDC000118</a>, <a href="https://doi.org/10.1016/j.xcrm.2020.100004">McDermott et al.</a></td><td>One protein report with a PNNL–JHU reference. RNA includes 56 RSEM and 26 STAR profiles.</td></tr>
+<tr><td>CPTAC · Endometrial cancer</td><td>225</td><td>9,542</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000125">PDC000125</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000439">PDC000439</a></td><td>The two batches share a reference aliquot and use CDAP ratios. TMT10 and TMT11 platforms and RNA quantification differ between batches.</td></tr>
+<tr><td>CPTAC · Clear cell renal cell carcinoma (DIA)</td><td>186</td><td>5,129</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000200">PDC000200</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000411">PDC000411</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/36563681/">Li et al.</a></td><td>Author-reported label-free DIA intensities on a log₂ scale. The two study batches contribute 93 patients each.</td></tr>
+<tr><td>CPTAC · Clear cell renal cell carcinoma (TMT)</td><td>110</td><td>7,865</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000127">PDC000127</a></td><td>Ratios use a pooled TMT reference. This cohort shares 93 patients with the DIA reference and cannot serve as an independent validation cohort for it.</td></tr>
+<tr><td>CPTAC · Glioblastoma (discovery)</td><td>99</td><td>9,106</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000204">PDC000204</a></td><td>Protein ratios use the discovery pool. The confirmatory cohort uses a different reference.</td></tr>
+<tr><td>CPTAC · Glioblastoma (confirmation)</td><td>67</td><td>9,844</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000446">PDC000446</a></td><td>CDAP protein ratios use the confirmatory pool. The relatively small cohort limits generalization.</td></tr>
+<tr><td>CPTAC · Cutaneous melanoma</td><td>120</td><td>10,714</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000735">PDC000735</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000736">PDC000736</a></td><td>Both batches share a reference aliquot. The cohort includes primary and metastatic tumors.</td></tr>
+<tr><td>Beat AML · Acute myeloid leukemia</td><td>129</td><td>8,321</td><td><a href="https://github.com/biodev/beataml2.0_data">Beat AML 2.0 RNA</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000477">PDC000477</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10829797/">proteogenomic study</a></td><td>CDAP ratios use the Beat AML universal reference. The panel includes bone marrow and peripheral blood, with 40 samples annotated as post-treatment.</td></tr>
+</table></div>
+<h3>How the panels were assembled</h3>
+<p>Each reference contains one paired profile per patient. Across the 15 references, 1,811 profiles correspond to 1,718 distinct patient identities after accounting for the overlap between renal cancer assays.</p>
+<p>RNA profiles were aligned to 19,973 human genes and expressed as ln(1 + TPM) on this gene set. Counts were adjusted for gene length before normalization. The protein panel requires an unambiguous <a href="https://www.genenames.org/">HGNC</a> gene assignment, a matching BulkFormer gene and measured cognate RNA in the reference. Each protein had observed values in at least 80% of patients and at least 20 observations, with nonzero variation, in the full reference and in every training fold. Missing protein measurements were excluded from the corresponding fits. These checks establish coverage only.</p>
+<h3>Sources and reuse</h3>
+<p>The National Cancer Institute Clinical Proteomic Tumor Analysis Consortium (CPTAC) generated the CPTAC data used here. Study links identify the underlying experiments. Several panels use University of Michigan protein reports and Broad RSEM expression from the <a href="https://doi.org/10.5281/zenodo.8394329">CPTAC pan-cancer release</a>. The TCGA breast reference combines open <a href="https://portal.gdc.cancer.gov/">Genomic Data Commons</a> RNA quantification with the published proteome archived in <a href="https://www.ebi.ac.uk/biostudies/studies/S-BSST1423">BioStudies S-BSST1423</a>. The Beat AML RNA inputs are publicly released gene counts from the study authors.</p>
+<p>Please acknowledge the relevant studies, datasets and repositories, follow the <a href="https://pdc.cancer.gov/pdc/data-use-guidelines">PDC data use guidelines</a> and <a href="https://gdc.cancer.gov/access-data/data-access-policies">GDC access policies</a>, and never attempt to identify participants. The <a href="https://github.com/biodev/beataml2.0_data">Beat AML RNA release</a> and the cited CPTAC pan-cancer release use <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The alignment, filtering and transformations above describe the changes made for BulkBridge. The software license does not cover third-party data. This guide provides aggregate panel information only.</p>
+<h2>Additional cancer research references</h2>
+<p>These 12 references contribute 805 paired profiles from distinct patients identified in the source records. Each reference uses one observation per patient and its own protein scale. The counts below describe the panels at preparation. They are <strong>not accuracy estimates</strong>.</p>
+<div class="source-table"><table>
+<tr><th>Reference</th><th>Patients</th><th>Proteins</th><th>Source</th><th>Measurements and limitations</th></tr>
+<tr><td>Gao · HBV-related hepatocellular carcinoma</td><td>159</td><td>8,076</td><td><a href="https://doi.org/10.1016/j.cell.2019.08.052">Gao et al.</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000198">PDC000198</a></td><td>Tumor RNA from upper-quartile FPKM. Sample median-centered log₂ proteomic values from the <a href="https://www.ebi.ac.uk/biostudies/studies/S-BSST1423">processed atlas</a> retain that release&#x27;s scale.</td></tr>
+<tr><td>APOLLO · Lung adenocarcinoma</td><td>87</td><td>6,320</td><td><a href="https://gdc.cancer.gov/about-data/publications/APOLLO-LUAD-2022">APOLLO-LUAD</a></td><td>Coding-gene TPM and relative log protein abundance from separate assay aliquots linked by case.</td></tr>
+<tr><td>Li · Esophagogastric junction adenocarcinoma</td><td>83</td><td>7,590</td><td><a href="https://doi.org/10.1038/s41467-023-36462-8">Li et al.</a>, <a href="https://www.ebi.ac.uk/pride/archive/projects/PXD030667">PXD030667</a></td><td>Tumor gene counts and log₂-transformed positive intensities in the study&#x27;s protein table. Differences in sample loading may affect comparisons.</td></tr>
+<tr><td>FUSCC · Triple-negative breast cancer</td><td>79</td><td>2,153</td><td><a href="https://pubmed.ncbi.nlm.nih.gov/35235781/">Gong et al.</a>, <a href="https://doi.org/10.6084/m9.figshare.19783498.v5">RNA release v5</a></td><td>Author-linked tumor specimens with linear TPM and log₂ gene-product abundance. Missing protein values were retained.</td></tr>
+<tr><td>APOLLO · High-grade serous ovarian cancer</td><td>70</td><td>6,323</td><td><a href="https://gdc.cancer.gov/about-data/publications/APOLLO-OV-2024">APOLLO-OV</a></td><td>Whole-tumor STAR TPM and the study&#x27;s unimputed whole-tumor proteome. Enriched preparations from overlapping patients were excluded.</td></tr>
+<tr><td>APOLLO · Breast cancer</td><td>68</td><td>6,479</td><td><a href="https://gdc.cancer.gov/about-data/publications/APOLLO-BRCA-1-2025">APOLLO-BRCA-1</a></td><td>Invasive breast tumors from young women. STAR TPM and relative log protein abundance matched by specimen.</td></tr>
+<tr><td>Xu · Lung adenocarcinoma</td><td>51</td><td>4,334</td><td><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE140343">GSE140343</a>, <a href="https://www.iprox.cn/page/project.html?id=IPX0001804000">IPX0001804000</a></td><td>Unambiguous transcript TPM summed by gene. Log₂ iBAQ with a 1% q-value threshold and at least two unique peptides in the experiment.</td></tr>
+<tr><td>CPTAC · Lung adenocarcinoma (CR.C2)</td><td>49</td><td>9,985</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000489">PDC000489</a></td><td>Primary tumors with STAR TPM and CDAP log₂ ratios to the CR.C2 reference.</td></tr>
+<tr><td>Kramer · Acute myeloid leukemia</td><td>44</td><td>7,805</td><td><a href="https://pubmed.ncbi.nlm.nih.gov/35895896/">Kramer et al.</a></td><td>Diagnostic marrow. Study TPM and median-centered log₂ TMT reporter intensities from the same patient.</td></tr>
+<tr><td>CPTAC · Lung adenocarcinoma (CR.C1)</td><td>42</td><td>9,774</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000489">PDC000489</a></td><td>Primary tumors with STAR TPM and CDAP log₂ ratios to the CR.C1 reference.</td></tr>
+<tr><td>CPTAC · Acute myeloid leukemia</td><td>42</td><td>8,535</td><td><a href="https://pubmed.ncbi.nlm.nih.gov/42286338/">CPTAC study</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000554">PDC000554</a></td><td>STAR TPM and CDAP log ratios from tissue-matched assays. The panel includes both bone marrow and peripheral blood. Cell composition can affect predictions.</td></tr>
+<tr><td>Jiang · Hepatocellular carcinoma</td><td>31</td><td>4,290</td><td><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE124535">GSE124535</a></td><td>Tumor RNA from study FPKM and log₂ iBAQ. Small reference size limits interpretation.</td></tr>
+</table></div>
+<h3>Interpretation and reuse</h3>
+<p>The two PDC000489 panels use separate mass spectrometry reference pools. We excluded two specimens assigned to both pools and six patients already in the original CPTAC lung adenocarcinoma reference. The CPTAC leukemia reference retains one specimen per patient, with 31 marrow and 11 blood specimens.</p>
+<p>Select the closest study by disease and specimen type. Compare the same protein within a single reference. Scores are relative to that study&#x27;s protein distribution. Different quantification methods, cell mixtures and reference pools limit comparisons across panels. These exploratory estimates are for research use only.</p>
+<p>RNA was aligned to 19,973 genes and represented as ln(1 + TPM) on the reference gene set. Counts were length-adjusted before normalization. Each target has an unambiguous approved gene assignment, matching RNA coverage and measured protein values in at least 80% of samples, with a minimum of 20 observations, in the full reference and in each training fold. The fitting procedure excludes unmeasured protein values. The number of RNA principal components was capped at 192 or the size of the smallest training fold minus one, whichever was smaller.</p>
+<p>The National Cancer Institute Clinical Proteomic Tumor Analysis Consortium (CPTAC) and the Applied Proteogenomics Organizational Learning and Outcomes (APOLLO) network generated the respective study data. Please cite the original studies and observe the <a href="https://pdc.cancer.gov/pdc/data-use-guidelines">PDC guidelines</a> and <a href="https://gdc.cancer.gov/access-data/data-access-policies">GDC policies</a>. The FUSCC RNA release is available under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The <a href="https://doi.org/10.1038/s41587-025-02659-z">tissue atlas</a> provided the curated Gao and Li inputs. The BulkBridge software license does not cover third-party datasets.</p>
+<h2>Cultured cells and tumor-adjacent tissues</h2>
+<p>Choose the reference that most closely matches the specimen and the study assay. Each model estimates <strong>relative abundance within its own reference</strong>. A value of +1 means one reference standard deviation above the mean for that protein. Scores from different references do not share a quantitative scale. Panel size describes assay coverage. It does not establish predictive performance.</p>
+<h3 id="cells">Cultured cells</h3>
+<div class="source-table"><table>
+<tr><th>Reference</th><th>Profiles</th><th>Proteins</th><th>Data and interpretation</th></tr>
+<tr><td>HipSci induced pluripotent stem cells</td><td>56</td><td>5,720</td><td><a href="https://doi.org/10.7554/eLife.57390">Mirauta et al.</a>, <a href="https://www.ebi.ac.uk/ena/browser/view/PRJEB7388">PRJEB7388</a> and <a href="https://www.ebi.ac.uk/pride/archive/projects/PXD010557">PXD010557</a>. One feeder-free clone per donor, selected by RNA depth and protein detection coverage. RNA and mass spectrometry match by clone and culture condition. Protein values are median-centered log₂ ratios to a common reference in each TMT batch.</td></tr>
+<tr><td>Kopajtich skin fibroblasts</td><td>145</td><td>6,496</td><td><a href="https://doi.org/10.5281/zenodo.4501904">Kopajtich et al.</a>. Untreated patient-derived cultures from a study of suspected genetic disease. For each protein we divided positive TMT intensities by the geometric mean of two common reference channels in the same batch, took log₂ and median-centered each profile. Both control measurements were required.</td></tr>
+<tr><td>NCI-60 cancer cell lines</td><td>60</td><td>1,788</td><td><a href="https://www.ebi.ac.uk/pride/archive/projects/PXD003539">PXD003539</a> reanalyzed with quantms. RNA came from <a href="https://discover.nci.nih.gov/cellminer/">CellMiner</a> for 59 models and Broad for one. Cultures matched by cell line. The 57 donor groups stayed intact across folds. Most also occur in ProCan or CCLE, which limits independent cross-cohort testing.</td></tr>
+</table></div>
+<h3 id="nat">Tumor-adjacent tissues</h3>
+<p>These references describe non-neoplastic tissues collected from patients with cancer. Tumor proximity and the underlying disease may affect expression. Use them separately from healthy-donor tissues and from tumor profiles. RNA and protein were linked by case and tissue or by a shared specimen identifier. They may come from separate aliquots.</p>
+<div class="source-table"><table>
+<tr><th>Reference</th><th>Profiles</th><th>Proteins</th><th>Data and interpretation</th></tr>
+<tr><td>CPTAC lung adenocarcinoma, discovery</td><td>102</td><td>9,150</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000153">PDC000153</a>. Adjacent lung with study-specific protein ratios.</td></tr>
+<tr><td>CPTAC lung adenocarcinoma, CR.C1</td><td>49</td><td>9,824</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000489">PDC000489</a>. Adjacent lung from confirmatory TMT11 batches using CR.C1 in channel 131C.</td></tr>
+<tr><td>CPTAC lung adenocarcinoma, CR.C2</td><td>51</td><td>10,041</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000489">PDC000489</a>. Adjacent lung from confirmatory TMT11 batches using CR.C2 in channel 131C. The two controls have distinct reference identities and no established conversion.</td></tr>
+<tr><td>CPTAC lung squamous cell carcinoma</td><td>97</td><td>9,658</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000234">PDC000234</a>. Adjacent lung with a squamous carcinoma study reference.</td></tr>
+<tr><td>Xu lung adenocarcinoma</td><td>49</td><td>2,991</td><td><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE140343">GSE140343</a> and iProX IPX0001804000. Transcript TPM summed over unambiguously assigned genes. Protein estimates use log₂ iBAQ with an experiment-specific peptide filter.</td></tr>
+<tr><td>CPTAC clear cell renal carcinoma, TMT</td><td>75</td><td>7,953</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000127">PDC000127</a>. Adjacent kidney tissue with TMT reference ratios.</td></tr>
+<tr><td>CPTAC clear cell renal carcinoma, DIA</td><td>145</td><td>5,880</td><td><a href="https://pubmed.ncbi.nlm.nih.gov/36563681/">Li et al.</a>, <a href="https://pdc.cancer.gov/pdc/study/PDC000200">PDC000200</a> and <a href="https://pdc.cancer.gov/pdc/study/PDC000411">PDC000411</a>. Adjacent kidney with log₂ intensities from the joint DIA-NN MaxLFQ report. The TMT and DIA panels share 73 donors.</td></tr>
+<tr><td>CPTAC head and neck squamous cell carcinoma</td><td>49</td><td>8,279</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000221">PDC000221</a>. Non-neoplastic head and neck tissue with study-specific TMT ratios.</td></tr>
+<tr><td>CPTAC pancreatic ductal adenocarcinoma</td><td>30</td><td>7,449</td><td><a href="https://pdc.cancer.gov/pdc/study/PDC000270">PDC000270</a>. Adjacent pancreas from the tumor cohort. The small panel of patients limits precision.</td></tr>
+<tr><td>Gao hepatocellular carcinoma</td><td>159</td><td>8,301</td><td><a href="https://doi.org/10.1016/j.cell.2019.08.052">Gao et al.</a> and <a href="https://www.ebi.ac.uk/biostudies/studies/S-BSST1423">S-BSST1423</a>. Liver adjacent to HBV-related tumors. Protein values use the atlas median-centered log₂ scale.</td></tr>
+<tr><td>Jiang hepatocellular carcinoma</td><td>31</td><td>3,811</td><td><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE124535">GSE124535</a>. Adjacent liver, author-reported FPKM and log₂ iBAQ. The small panel of patients limits precision.</td></tr>
+<tr><td>Li esophagogastric junction adenocarcinoma</td><td>83</td><td>7,696</td><td><a href="https://doi.org/10.1038/s41467-023-36462-8">Li et al.</a>. Adjacent tissue, gene counts and author-reported protein abundances on the log₂ scale.</td></tr>
+<tr><td>FUSCC triple-negative breast cancer</td><td>53</td><td>1,190</td><td><a href="https://doi.org/10.1016/j.celrep.2022.110460">Gong et al.</a>. Adjacent breast, FPKM and log₂ protein abundance from the original tables. Protein coverage is limited.</td></tr>
+</table></div>
+<p>For the CPTAC discovery panels, the <a href="https://doi.org/10.5281/zenodo.8394329">pan-cancer release</a> supplied Broad RSEM expression and University of Michigan protein reports. The two confirmatory lung panels use open GDC STAR RNA and CDAP ratios. Their recorded patients and specimens do not overlap with each other or the lung discovery panels. Both include patients with separate tumor measurements in the confirmatory study. More generally, tumor and nearby tissue from one donor cannot provide independent validation.</p>
+<p><strong>Processing and reuse.</strong> We aligned RNA to the model gene set, converted counts to length-adjusted rates where necessary, rescaled the observed genes to one million per profile and applied ln(1 + x). Missing protein measurements remain missing. Please cite the original studies, acknowledge the National Cancer Institute Clinical Proteomic Tumor Analysis Consortium for CPTAC data and follow the <a href="https://pdc.cancer.gov/pdc/data-use-guidelines">PDC data use guidelines</a> and <a href="https://gdc.cancer.gov/access-data/data-access-policies">GDC access policies</a>. The Kopajtich data and CPTAC pan-cancer release are available under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Original data terms apply separately from the software license.</p>
+</article></main></body></html>

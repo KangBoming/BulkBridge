@@ -68,3 +68,6 @@
   #heat-table tr > :nth-child(2) { width:60px; }
   #heat-table tr > * { font-size:.80rem; padding-inline:3px; }
 }
+
+.ref-link, #bb-performance .perf-body a { color: #076b70; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ref-link:hover, #bb-performance .perf-body a:hover { color: #154458; }

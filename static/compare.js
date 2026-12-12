@@ -100,10 +100,13 @@
     return info.failed ? "Tenfold OOF data could not be verified." : "Tenfold OOF validation unavailable.";
   }
   function group(cohort) {
-    if(!bundled.has(cohort)) return "Additional references";
-    return cohort==="fudan-icca" ? "Tumors" : "Cell lines";
+    if(["procan","ccle","nci60"].includes(cohort)) return "Cancer cell lines";
+    if(["hipsci-ipsc","kopajtich-fibroblast"].includes(cohort)) return "Other cultured cells";
+    if(cohort.endsWith("-nat")) return "Tumor-adjacent tissues";
+    return "Cancer patients";
   }
   function caution(reference) {
+    if(reference?.id==="nci60") return " These 60 profiles represent 57 donor groups. Estimates may be unstable.";
     return reference && reference.samples<60 ?
       " Small reference cohort (n = "+number(reference.samples)+"). Correlations may be unstable." : "";
   }
