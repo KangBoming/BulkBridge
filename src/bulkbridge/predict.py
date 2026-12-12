@@ -33,7 +33,8 @@ def predict_target(x, y, q, checkpoint, seed, device="cuda"):
                            for start in range(0, len(q), 512)])
 
 
-def predict(rna, query, proteins, groups, embeddings, query_embeddings, projection, checkpoint, seed, device):
+def predict(rna, query, proteins, groups, embeddings, query_embeddings, projection, checkpoint, seed, device,
+            *, progress=None):
     verify_checkpoint(checkpoint, TABPFN_SHA256)
     if set(proteins.index) != set(rna.index):
         raise ValueError("Reference RNA and protein sample identifiers must match")
@@ -61,11 +62,13 @@ def predict(rna, query, proteins, groups, embeddings, query_embeddings, projecti
         support = protein_reference(proteins[gene], groups, rna[gene].notna(), mode)
         if support is None:
             result[gene] = np.full(len(query), np.nan, dtype="f4")
-            continue
-        observed, y = support
-        x = np.column_stack((a.target(gene)[observed], reference[observed])).astype("f4")
-        q = np.column_stack((b.target(gene), new)).astype("f4")
-        result[gene] = predict_target(x, y, q, checkpoint, seed, device)
+        else:
+            observed, y = support
+            x = np.column_stack((a.target(gene)[observed], reference[observed])).astype("f4")
+            q = np.column_stack((b.target(gene), new)).astype("f4")
+            result[gene] = predict_target(x, y, q, checkpoint, seed, device)
+        if progress is not None:
+            progress(len(result))
     frame = pd.DataFrame(result,index=query.index)
     if frame.isna().all().all():
         raise ValueError("No target met the reference protein and RNA coverage requirements")

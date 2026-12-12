@@ -16,12 +16,17 @@ readme = "README.md"
 data = ["openpyxl>=3.1"]
 predict = ["tabpfn==9.2.0"]
 test = ["pytest>=7"]
+web = ["Flask>=3.1,<4", "waitress>=3.0.2,<4"]
 
 [project.scripts]
 bulkbridge = "bulkbridge.cli:main"
+bulkbridge-web = "bulkbridge.web:main"
 
 [project.urls]
 Repository = "https://github.com/KangBoming/BulkBridge"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+bulkbridge = ["static/*.html", "static/*.css", "static/*.js"]

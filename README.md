@@ -1,96 +1,135 @@
-<h1 align="center">BulkBridge</h1>
+<h1 align="center"><img src="assets/mark.png" width="32" alt=""> BulkBridge</h1>
 
-<p align="center"><strong>Translate bulk transcriptomes into relative protein abundance profiles.</strong></p>
+<p align="center"><strong>Translating bulk transcriptomes into proteomes using contextual gene representations</strong></p>
 
 <p align="center">
-  <a href="https://github.com/KangBoming/BulkBridge/releases/tag/v0.2.0"><img alt="Software and training data v0.2.0" src="https://img.shields.io/badge/release-v0.2.0-487795?style=flat-square"></a>
-  <a href="LICENSE"><img alt="BulkBridge code is MIT licensed" src="https://img.shields.io/badge/license-MIT-77664e?style=flat-square"></a>
+  <a href="https://github.com/KangBoming/BulkBridge/releases/tag/v0.2.0"><img alt="Training data release v0.2.0" src="https://img.shields.io/badge/training_data-v0.2.0-11737a?style=flat-square"></a>
+  <a href="docs/inference.md"><img alt="Python 3.10 or later" src="https://img.shields.io/badge/python-3.10%2B-316789?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT licence for BulkBridge code" src="https://img.shields.io/badge/code-MIT-576978?style=flat-square"></a>
 </p>
 
-<p align="center"><a href="#model-architecture">Architecture</a> &nbsp;·&nbsp; <a href="#performance">Benchmarks</a> &nbsp;·&nbsp; <a href="data/README.md">Training data</a> &nbsp;·&nbsp; <a href="docs/training.md">Training guide</a> &nbsp;·&nbsp; <a href="docs/inference.md">Inference</a> &nbsp;·&nbsp; <a href="#contact">Contact</a></p>
+<p align="center">
+  <a href="docs/browser.md"><strong>Browser app</strong></a> &nbsp; · &nbsp;
+  <a href="docs/inference.md">Inference</a> &nbsp; · &nbsp;
+  <a href="data/README.md">Datasets</a> &nbsp; · &nbsp;
+  <a href="docs/training.md">Training</a> &nbsp; · &nbsp;
+  <a href="#benchmarks">Benchmarks</a> &nbsp; · &nbsp;
+  <a href="#citation-and-contact">Citation &amp; contact</a>
+</p>
 
-For each protein, BulkBridge combines the contextual representation of its encoding gene with principal component scores from the same RNA profile. A protein-specific TabPFN regressor uses a paired RNA–protein reference to estimate relative abundance in a new sample.
+**BulkBridge** estimates relative protein abundance for a single human bulk RNA-seq profile or a batch of samples. Choose a paired RNA–protein reference, then supply RNA alone for each new sample. Each output is a protein-specific z score relative to the selected reference.
 
-## Model architecture
+[![BulkBridge architecture. A frozen BulkFormer encoder provides a contextual representation of the target gene. A separate TabPFN regressor combines this representation with RNA principal components to predict each protein.](assets/architecture.png)](assets/architecture.pdf)
 
-[![BulkBridge architecture. A frozen BulkFormer encoder provides a sample-specific representation of the target gene. RNA principal components and the target representation are passed to a protein-specific TabPFN regressor.](assets/architecture.png)](assets/architecture.pdf)
+**How it works.** For each target, the frozen BulkFormer-147M encoder represents its encoding gene in the context of the sample’s transcriptome. BulkBridge combines this 640-dimensional representation with RNA principal components fitted on the reference. A separate TabPFN-3.5 regressor uses the observed reference measurements for each protein. [Architecture PDF](assets/architecture.pdf)
 
-## Performance
+## Get started
 
-How closely does each protein’s predicted abundance track its measured variation across held-out cell lines or patients? The table shows mean per-protein Pearson correlation after pooling tenfold out-of-fold predictions. The strongest comparator is identified separately in each cohort.
-
-| Cohort | Independent samples | Proteins | BulkBridge r | Best comparator (r) | Δr |
-| :--- | ---: | ---: | ---: | :--- | ---: |
-| ProCan | 944 | 4,187 | **0.561** | DeepGxP (MS) · 0.485 | +0.076 |
-| CCLE | 367 | 7,960 | **0.592** | STRING-OLS · 0.507 | +0.085 |
-| Fudan iCCA | 208 | 5,612 | **0.684** | DeepGxP (MS) · 0.620 | +0.064 |
-
-CCLE included 374 profiles from 367 distinct cell lines. Replicates stayed in the same fold. Protein z scores were defined from the training fold. Δr is the absolute difference between mean correlations.
-
-<details>
-<summary><strong>All methods, including the cognate RNA controls</strong></summary>
-
-Each cell reports **Pearson r / Q²** across samples, averaged over proteins. The direct RNA control yields a correlation. The single-transcript OLS model also produces abundance-scale predictions for Q².
-
-| Method | ProCan | CCLE | Fudan iCCA |
-| :--- | ---: | ---: | ---: |
-| **BulkBridge** | **0.561 / 0.344** | **0.592 / 0.370** | **0.684 / 0.487** |
-| DeepGxP (MS) | 0.485 / 0.236 | 0.495 / 0.240 | 0.620 / 0.397 |
-| STRING-OLS | 0.439 / 0.220 | 0.507 / 0.242 | 0.578 / -0.173 |
-| Flexynesis | 0.462 / 0.210 | 0.426 / 0.171 | 0.553 / 0.312 |
-| MOSA | 0.414 / 0.158 | 0.420 / 0.182 | 0.483 / 0.240 |
-| T2Pdecoder | 0.381 / 0.115 | 0.367 / 0.090 | 0.313 / 0.109 |
-| Own RNA (OLS) | 0.351 / 0.162 | 0.455 / 0.257 | 0.492 / 0.304 |
-| Own RNA (r) | 0.352 / — | 0.463 / — | 0.498 / — |
-
-[Download aggregate scores and 95% intervals](benchmarks/held-out-performance.tsv)
-
-</details>
-
-## Train on the published cohorts
-
-The release contains training bundles for **ProCan**, **CCLE** and **Fudan iCCA**, including the original fold assignments. The preparation command retrieves the required assay files and verifies the reconstructed RNA and protein matrices against the manuscript inputs.
-
-```bash
-git clone --branch v0.2.0 https://github.com/KangBoming/BulkBridge.git
-cd BulkBridge
-python -m pip install -e '.[data,predict]'
-python data/prepare.py --cohort procan --out work/procan/data
-```
-
-After installing the two checkpoints, run the following commands from the repository root. The training guide gives the download links, environment variables, GPU setup and a two-protein example.
-
-```bash
-d=work/procan/data
-bulkbridge encode --rna "$d/rna.tsv.gz" --targets "$d/targets.txt" \
-    --bulkformer-dir "$BULKFORMER_SOURCE" --checkpoint "$BULKFORMER_WEIGHTS" --out work/procan/context
-bulkbridge fold-pca --data "$d" --out work/procan/pca
-bulkbridge train-oof --data "$d" --context work/procan/context --pca-dir work/procan/pca \
-    --checkpoint "$TABPFN_WEIGHTS" --out work/procan/fits
-bulkbridge pool-oof --data "$d" --runs work/procan/fits --out work/procan/oof
-```
-
-[Training and scoring tutorial](docs/training.md) · [Dataset contents and sources](data/README.md) · [Download the release assets](https://github.com/KangBoming/BulkBridge/releases/tag/v0.2.0)
-
-## Inference quick start
-
-Install the package and generate the synthetic example. The commands below fit RNA PCA on the reference and project two unseen profiles using NumPy.
+| Goal | Guide |
+| :--- | :--- |
+| Upload RNA and explore predicted abundance interactively | [Run the browser app on your GPU](docs/browser.md) |
+| Predict proteins for a new study or a full target panel | [Prepare inputs and run inference](docs/inference.md) |
+| Reproduce the tenfold evaluation | [Training tutorial](docs/training.md) · [Fold assignments](benchmarks/) · [Scoring](docs/evaluation.md) |
 
 ```bash
 git clone https://github.com/KangBoming/BulkBridge.git
 cd BulkBridge
+python -m pip install -e '.[web,data,predict]'
+```
+
+For protein prediction, install the [BulkFormer and TabPFN checkpoints and GPU dependencies](docs/inference.md#installation-and-weights). The browser app is available on the main branch for personal research. It accepts CSV and TSV matrices, displays relative abundance by sample and exports all selected predictions.
+
+<details>
+<summary><strong>Preview the browser app with a synthetic RNA query</strong></summary>
+
+[![Local BulkBridge browser interface with RNA upload, reference selection and protein search.](assets/browser-setup.png)](docs/browser.md)
+
+[![Protein z scores for a synthetic example using the ProCan reference.](assets/browser-results.png)](docs/browser.md#interpret-and-export-results)
+
+</details>
+
+<details>
+<summary><strong>Check the input and PCA workflow on CPU</strong></summary>
+
+The synthetic example needs only the core package. It fits PCA on 65 synthetic reference profiles and projects two new profiles.
+
+```bash
 python -m pip install -e .
 python examples/make_example.py demo-output
 bulkbridge project --reference-rna demo-output/reference.tsv \
     --query-rna demo-output/query.tsv --rank 32 --out demo-output/pca.npz
 ```
 
-For protein predictions, the [inference guide](docs/inference.md) provides the checkpoint downloads, input formats and complete CUDA commands. It also explains how to use one new transcriptome or a batch. The study used **640 target-gene features**, **192 RNA components** for cell lines or **186 for iCCA**, and **TabPFN-3.5**.
+[Run the same example through both frozen models](docs/inference.md#run-an-example) · [Expected predictions](examples/expected-predictions.tsv)
 
-## Citation and software
+</details>
 
-Boming Kang and Qinghua Cui. *BulkBridge: a unified framework for translating bulk transcriptomes into proteomes using contextual gene representations*. [Software citation](CITATION.cff) · [MIT licence for BulkBridge code](LICENSE). BulkFormer and TabPFN are distributed by their respective developers.
+## Reference cohorts
 
-## Contact
+Each reference is fitted independently. Select a cohort that reflects the query samples and the protein measurement scale of interest.
 
-For scientific correspondence about BulkBridge, contact **Prof. Qinghua Cui** at [cuiqinghua@bjmu.edu.cn](mailto:cuiqinghua@bjmu.edu.cn).
+| Reference | Biological material | RNA profiles | RNA PCs | Proteins available for inference |
+| :--- | :--- | ---: | ---: | ---: |
+| [ProCan](https://doi.org/10.1016/j.ccell.2022.06.010) | 944 cancer cell lines | 944 | 192 | 4,145 |
+| [CCLE](https://doi.org/10.1016/j.cell.2019.12.023) | 367 cancer cell lines | 374 | 192 | 7,895 |
+| [Fudan iCCA](https://doi.org/10.1016/j.ccell.2021.12.006) | 208 intrahepatic cholangiocarcinomas | 208 | 186 | 5,639 |
+
+The counts above use the full paired reference and its coverage criteria. The benchmark below uses the common scoring panel from ten held-out folds. Protein eligibility can differ between these settings.
+
+[Training bundles](https://github.com/KangBoming/BulkBridge/releases/tag/v0.2.0) · [Data sources and checksums](data/README.md) · [Two-protein example](docs/training.md#4-fit-the-protein-specific-predictors)
+
+<details>
+<summary><strong>Reproduce the ProCan benchmark from the released inputs</strong></summary>
+
+Set `BULKFORMER_SOURCE`, `BULKFORMER_WEIGHTS` and `TABPFN_WEIGHTS` as described in the [training guide](docs/training.md). Run from the repository root.
+
+```bash
+run=work/procan
+d="$run/data"
+python data/prepare.py --cohort procan --out "$d"
+bulkbridge encode --rna "$d/rna.tsv.gz" --targets "$d/targets.txt" \
+    --bulkformer-dir "$BULKFORMER_SOURCE" --checkpoint "$BULKFORMER_WEIGHTS" --out "$run/context"
+bulkbridge fold-pca --data "$d" --out "$run/pca"
+bulkbridge train-oof --data "$d" --context "$run/context" --pca-dir "$run/pca" \
+    --checkpoint "$TABPFN_WEIGHTS" --out "$run/fits"
+bulkbridge pool-oof --data "$d" --runs "$run/fits" --out "$run/oof"
+python examples/score_oof.py --measured "$run/oof/measured.tsv.gz" \
+    --predicted "$run/oof/predicted.tsv.gz" --groups "$d/groups.tsv"
+```
+
+</details>
+
+## Benchmarks
+
+**How well does a protein’s predicted abundance track its measured variation across samples?** We pooled tenfold out-of-fold predictions, computed Pearson correlation separately for each protein and averaged across proteins. Replicate profiles from one cell line stayed in the same fold. Error bars show 95% bootstrap confidence intervals.
+
+[![Mean per-protein Pearson correlations across held-out samples. BulkBridge achieved 0.561 in ProCan, 0.592 in CCLE and 0.684 in Fudan iCCA.](assets/benchmark.png)](benchmarks/held-out-performance.tsv)
+
+[Download Pearson r, Q² and 95% intervals](benchmarks/held-out-performance.tsv) · [Evaluation and cross-cohort transfer](docs/evaluation.md)
+
+<details>
+<summary><strong>Compare Pearson <em>r</em> and Q² for all methods</strong></summary>
+
+Each cell reports **Pearson r / Q²**. Protein standardization uses the training fold. The direct RNA control gives a correlation only. The single-transcript OLS control predicts on the protein scale.
+
+| Method | ProCan | CCLE | Fudan iCCA |
+| :--- | ---: | ---: | ---: |
+| **BulkBridge** | **0.561 / 0.344** | **0.592 / 0.370** | **0.684 / 0.487** |
+| DeepGxP (MS) | 0.485 / 0.236 | 0.495 / 0.240 | 0.620 / 0.397 |
+| STRING-OLS | 0.439 / 0.220 | 0.507 / 0.242 | 0.578 / −0.173 |
+| Flexynesis | 0.462 / 0.210 | 0.426 / 0.171 | 0.553 / 0.312 |
+| MOSA | 0.414 / 0.158 | 0.420 / 0.182 | 0.483 / 0.240 |
+| T2Pdecoder | 0.381 / 0.115 | 0.367 / 0.090 | 0.313 / 0.109 |
+| Own RNA (OLS) | 0.351 / 0.162 | 0.455 / 0.257 | 0.492 / 0.304 |
+| Own RNA (r) | 0.352 / — | 0.463 / — | 0.498 / — |
+
+</details>
+
+## Citation and contact
+
+Boming Kang and Qinghua Cui. *BulkBridge: a unified framework for translating bulk transcriptomes into proteomes using contextual gene representations.* [Software citation](CITATION.cff)
+
+**Correspondence** · Prof. Qinghua Cui · [cuiqinghua@bjmu.edu.cn](mailto:cuiqinghua@bjmu.edu.cn)<br>
+**Software support** · [GitHub Issues](https://github.com/KangBoming/BulkBridge/issues)
+
+BulkBridge code is released under the [MIT licence](LICENSE). [Reference datasets](data/README.md), [BulkFormer](https://github.com/KangBoming/BulkFormer) and [TabPFN-3.5](https://huggingface.co/Prior-Labs/tabpfn_3_5/blob/main/LICENSE) retain their respective terms.
