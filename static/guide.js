@@ -21,7 +21,76 @@
   const validation=new Map();
   const selectedId=()=>$("reference").value;
   const cardInfo=ref=>fmt(ref.samples)+" profiles · "+fmt(ref.targets.length)+" proteins";
-  const category=id=>meta[id]?.type+" / "+meta[id]?.disease;
+  let fileState=null, unitState, synthetic=false, cachedRows, currentIds=[], ready=false;
+  const source=()=>$("sample-source").value, disease=()=>$("sample-disease").value;
+  const label=t=>t==="Intrahepatic cholangiocarcinoma"?t+" (iCCA)":t;
+  function placeholder(text) {
+    const opt=new Option(text,"",true,true);
+    opt.disabled=true;
+    return opt;
+  }
+  function eligible() {
+    if (!source() || !disease() || !fileState) return [];
+    if (disease()==="other" && (!$("sample-ack").checked || $("sample-other").value.trim().length<2)) return [];
+    return [...refs.keys()].filter(id=>{
+      const p=meta[id];
+      return p?.type===source() && (source()==="cell" || disease()==="other" || p.disease===disease());
+    });
+  }
+  function allowed(id) {
+    return ready && !!id && currentIds.includes(id) && eligible().includes(id);
+  }
+  function setDisease() {
+    const choose=$("sample-disease"), type=source();
+    const cell=type==="cell", culture=type==="culture";
+    $("disease-label").textContent=cell?"Cancer lineage":culture?"Cell type":"Cancer type";
+    choose.replaceChildren(placeholder(!type?"Choose a source first":cell?"Choose a lineage":culture?"Choose a cell type":"Choose a cancer"));
+    choose.disabled=!type;
+    const terms=new Set();
+    for (const id of refs.keys()) {
+      const p=meta[id];
+      if (p && (cell?["tumor","blood"].includes(p.type):p.type===type)) terms.add(p.disease);
+    }
+    if (cell) choose.add(new Option("Multiple cancer lineages","mixed"));
+    for (const d of [...terms].sort()) choose.add(new Option(label(d),d));
+    if (type) choose.add(new Option(cell?"Other cancer lineage":"Other / not listed","other"));
+    $("source-hint").textContent=cell?"Cell line panels cover multiple cancer lineages. RNA similarity helps compare those panels.":
+      type==="adjacent"?"Select the cancer associated with the adjacent tissue. Healthy donor tissue is a different sample source.":
+      "Use the known sample origin. For multiple tumor types, submit separate files.";
+    diseaseChange();
+  }
+  function diseaseChange() {
+    const custom=disease()==="other", warn=custom && source()!=="cell";
+    $("sample-disease").title=$("sample-disease").selectedOptions[0]?.text||"";
+    $("other-details").hidden=!custom;
+    $("sample-other").value="";
+    $("sample-other").disabled=!custom;
+    $("sample-other").required=custom;
+    $("sample-ack").checked=false;
+    $("sample-ack").disabled=!warn;
+    $("sample-ack").required=warn;
+    $("sample-ack").closest("label").hidden=!warn;
+    $("other-details").querySelector("p").hidden=!warn;
+    startMatch();
+  }
+  function updateChoices(ids, prompt) {
+    ready=Boolean(ids.length);
+    currentIds=ids;
+    const select=$("reference");
+    select.replaceChildren(placeholder(prompt));
+    for (const id of ids) select.add(new Option(refs.get(id).name,id));
+    select.disabled=!ready;
+    select.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  function populate() {
+    const field=$("sample-source");
+    const types=new Set([...refs.keys()].map(id=>meta[id]?.type));
+    field.replaceChildren(placeholder("Choose a source"));
+    for (const t of ["tumor","cell","blood","adjacent","culture"])
+      if (types.has(t)) field.add(new Option(sourceTypes[t],t));
+    field.disabled=false;
+    setDisease();
+  }
 
   async function index() {
     if (!indexTask) indexTask=(async()=>{
@@ -29,9 +98,11 @@
       if (!response.ok) throw Error("Reference details unavailable.");
       const data=await response.json();
       if (data.version!==1 || !data.profiles || !/^[a-f0-9]{64}$/.test(data.sha256)) throw Error("Unknown index");
+      const first=!Object.keys(meta).length;
       meta=data.profiles;
       describe();
       fillTypes();
+      if (first) populate();
       if ($("ref-guide").open) showCards();
       return data;
     })().catch(e=>{indexTask=undefined;throw e;});
@@ -54,7 +125,7 @@
     $("ref-description").textContent=entry?.description||"";
   }
   function select(id) {
-    if (!refs.has(id) || $("inputs").disabled) return;
+    if (!allowed(id) || !refs.has(id) || $("inputs").disabled) return;
     if ($("ref-guide").open) $("ref-guide").close();
     if (id!==selectedId()) {
       $("reference").value=id;
@@ -91,7 +162,8 @@
     const text=$("ref-search").value.trim().toLowerCase(), type=$("ref-type").value;
     const targets=$("all").checked?[]:getTargets(), list=$("ref-list");
     list.replaceChildren();
-    const items=report?report.ranking.map(row=>refs.get(row.id)):[...refs.values()];
+    const items=report?report.ranking.map(row=>refs.get(row.id)):ready?currentIds.map(id=>refs.get(id)):[...refs.values()];
+    $("guide-info").textContent=ready?"Showing cohorts compatible with your sample details.":"Preview only. Add an RNA matrix and complete both sample fields to select a cohort.";
     let total=0;
     for (const ref of items) {
       const id=ref.id, p=meta[id]||{}, chosen=id===selectedId();
@@ -131,7 +203,8 @@
       const pick=button(chosen?"Selected":"Select cohort",()=>select(id),"guide-button");
       pick.setAttribute("aria-label",(chosen?"Selected ":"Select ")+ref.name);
       pick.dataset.refId=id;
-      pick.disabled=chosen;
+      pick.disabled=chosen || !allowed(id);
+      if (!ready) pick.hidden=true;
       actions.append(pick);
       card.append(actions);
       if (chosen) card.dataset.active="true";
@@ -160,37 +233,35 @@
     worker=null;
   }
   function summarize(rows,ids) {
+    const filtered=rows.map(r=>({...r,scores:r.scores.filter(v=>ids.includes(v.id))}));
+    rows=filtered;
     const ranking=ids.map(id=>{
       const values=rows.map(r=>r.scores.find(s=>s.id===id));
       return {id,score:values.reduce((s,v)=>s+v.score,0)/rows.length,
         votes:rows.filter(r=>r.scores[0].id===id).length};
     }).sort((a,b)=>b.score-a.score);
-    const best=ranking[0], gap=best.score-ranking[1].score;
+    const best=ranking[0], gap=ranking.length>1?best.score-ranking[1].score:Infinity;
     const shared=Math.min(...rows.map(r=>r.shared));
     const weak=rows.some(r=>{
-      const row=r.scores.find(x=>x.id===best.id);
-      return row.score<.60 || row.raw<.80;
+      const s=r.scores.find(x=>x.id===best.id);
+      return s.score<.60 || s.raw<.80;
     });
-    const different=rows.filter(r=>category(r.scores[0].id)!==category(best.id)).length;
-    let note, reason;
-    if (shared<12000) {
-      note="Limited overlap";
-      reason="Too few shared genes for one recommendation. Check gene coverage and sample source.";
-    } else if (different>0) {
-      note="Samples favor different groups";
-      reason="Check individual matches below. Consider separate runs for distinct sample sources.";
-    } else if (weak || best.score<.60) {
-      note="No clear match";
-      reason="One or more profiles have low RNA similarity. Check the input units and tissue before choosing.";
-    } else if (gap<.06 || best.votes<=rows.length/2) {
+    const exploratory=disease()==="other" && source()!=="cell";
+    const single=ranking.length===1;
+    let note="", reason="";
+    if (exploratory) {
+      note="No exact disease match";
+      reason="Review these same-source references for exploratory use only.";
+    } else if (shared<12000 || weak) {
+      note=single?"Weak RNA match":"No clear RNA match";
+      reason=single?"Only one cohort matches the sample details. Confirm the source and expression units before use.":
+        "At least one sample has low similarity. Choose by study design, coverage and validation.";
+    } else if (!single && (gap<.06 || best.votes<=rows.length/2)) {
       note="Similar references";
-      reason=category(best.id)===category(ranking[1].id)?
-        "These cohorts cover similar samples. Compare panel size, protein coverage and validation.":
-        "Use the known sample source and disease to decide between these close matches.";
+      reason=source()==="cell"?"ProCan covers more cell lines. CCLE covers more proteins.":
+        "The leading cohort is uncertain. Compare protein coverage and validation.";
     }
-    if (note==="Similar references" && ["ccle","procan"].every(id=>ranking.slice(0,2).some(r=>r.id===id)))
-      reason="Both match cancer cell lines. ProCan includes more cell lines. CCLE covers more proteins.";
-    return {ranking,rows,note,reason,shared};
+    return {ranking,rows,note,reason,shared,single,exploratory};
   }
   function drawReport() {
     const box=$("match-result");
@@ -198,80 +269,118 @@
     const best=ranking[0], chosen=selectedId()===best.id;
     const ref=refs.get(best.id), p=meta[best.id];
     box.replaceChildren();
-    const heading=el("div",note||"Suggested · "+ref.name,"match-lead");
-    if (note) heading.classList.add("match-caution");
-    box.append(heading);
-    if (note) box.append(el("p",reason,"hint"));
-    else {
+    const {single,exploratory}=report;
+    const heading=single&&!exploratory?"Source match · "+ref.name:note||"Suggested · "+ref.name;
+    box.append(el("div",heading,"match-lead"));
+    if (single && !exploratory) {
       box.append(el("p",p.disease+" · "+cardInfo(ref),"hint"));
+      box.append(el("p","Mean RNA similarity "+best.score.toFixed(3)+" · "+rows.length+(rows.length===1?" sample":" samples"),"match-metrics"));
+    }
+    if (note) box.append(el("p",(single&&!exploratory?note+". ":"")+reason,"hint match-caution"));
+    if (!exploratory && (single || !note)) {
       const use=button(chosen?"Selected":"Use this cohort",()=>select(best.id),"guide-button");
       use.id="match-use";
       use.disabled=chosen;
       box.append(use);
     }
-    const list=el("ol",null,"shortlist");
-    list.setAttribute("aria-label","Top cohorts by mean RNA similarity");
-    for (const row of ranking.slice(0,3)) {
-      const item=el("li");
-      item.append(el("span",refs.get(row.id).name),el("strong",row.score.toFixed(3)));
-      if (row.id===selectedId()) item.className="match-current";
-      list.append(item);
+    if (!single || exploratory) {
+      const list=el("ol",null,"shortlist");
+      list.setAttribute("aria-label","Matching cohorts by mean RNA similarity");
+      for (const row of ranking.slice(0,3)) {
+        const item=el("li");
+        item.append(el("span",refs.get(row.id).name),el("strong",row.score.toFixed(3)));
+        if (row.id===selectedId()) item.className="match-current";
+        list.append(item);
+      }
+      box.append(list);
+      box.append(el("p","Mean RNA similarity · "+rows.length+(rows.length===1?" sample":" samples"),"hint"));
     }
-    box.append(list);
-    const coverage=rows.length===1?fmt(shared)+" shared genes":
-      rows.length+" samples · ≥"+fmt(shared)+" shared genes per sample";
-    box.append(el("p","RNA similarity · "+coverage,"hint"));
+    box.append(el("p",(rows.length>1?"≥":"")+fmt(shared)+" shared genes per sample","hint"));
     if (rows.length>1) {
       const more=el("details");
       more.append(el("summary","Closest cohort by sample"));
       rows.forEach(({scores},i)=>{
         const best=scores[0];
-        const flag=best.score<.60||best.raw<.80?" · weak":best.score-scores[1].score<.06?" · close":"";
+        const flag=best.score<.60||best.raw<.80?" · weak":scores.length>1 && best.score-scores[1].score<.06?" · close":"";
         more.append(el("p","Sample "+(i+1)+" · "+refs.get(best.id).name+" ("+best.score.toFixed(3)+")"+flag,"hint"));
       });
       box.append(more);
     }
     box.append(el("p","Confirm the source before use. Similarity does not measure prediction accuracy.","hint"));
-    box.append(button("Compare all cohorts",open));
+    if (!single) box.append(button("Compare matching cohorts",open));
   }
-  async function match(file,unit,synthetic) {
+  function match(file,unit,isExample,reset=false) {
+    const changed=fileState!==file || unitState!==unit;
+    fileState=file;
+    unitState=unit;
+    synthetic=isExample;
+    if (changed) cachedRows=null;
+    if (reset || !file) {
+      $("sample-source").value="";
+      setDisease();
+    } else startMatch();
+  }
+  function metadataError() {
+    message("Cohort details could not load. Reconnect to continue.");
+    $("match-result").append(button("Reload cohort details",()=>index().catch(metadataError)));
+  }
+  async function startMatch() {
     const token=++version;
     clearWorker();
     report=null;
+    updateChoices([],!fileState?"Add an RNA matrix first":"Complete sample details first");
     if ($("ref-guide").open) showCards();
-    if (!file) return message("Choose a matrix and confirm its units to compare expression patterns in your browser. You decide which cohort to use.");
-    if (synthetic) return message("The example is synthetic and has no biological source. Choose a cohort manually to try a prediction.");
-    message("Comparing expression patterns in your browser…");
+    if (!fileState) return message("Add your matrix and enter the sample source and cancer or cell type. Matching runs in your browser.");
+    if (!Object.keys(meta).length) return index().catch(metadataError);
+    const ids=eligible();
+    if (!ids.length) return message("Complete the required sample details to see compatible references.");
+    if (synthetic) {
+      message("Synthetic example. Choose a compatible cohort manually to explore the workflow.");
+      return updateChoices(ids,"Choose a cohort");
+    }
+    const done=rows=>{
+      if (token!==version) return;
+      cachedRows=rows;
+      report=summarize(rows,ids);
+      updateChoices(report.ranking.map(r=>r.id),"Choose a matching cohort");
+      drawReport();
+      if ($("ref-guide").open) showCards();
+    };
+    if (cachedRows) return done(cachedRows);
+    message("Checking your matrix and matching compatible references…");
     const failed=()=>{
       if (version!==token) return;
       clearWorker();
-      message("RNA matching is unavailable. Use Compare cohorts to choose by sample source.");
-      $("match-result").append(button("Retry matching",()=>match(file,unit,false)));
+      message("RNA comparison is unavailable. Choose a source-matched cohort manually or retry.");
+      updateChoices(ids,"Select by sample details");
+      $("match-result").append(button("Retry matching",startMatch));
     };
     try {
       const model=await ranks();
-      if (token!==version) return;
-      const ids=[...refs.keys()];
-      if (!ids.every(id=>meta[id] && model.means?.[id])) return failed();
-      worker=new Worker(new URL("./static/rank-match.js?v=guide-1",document.baseURI));
-      worker.onerror=failed;
-      worker.onmessageerror=failed;
+      if (version!==token) return;
+      const all=[...refs.keys()];
+      if (!all.every(id=>meta[id] && model.means?.[id])) return failed();
+      worker=new Worker(new URL("./static/rank-match.js?v=source-2",document.baseURI));
+      worker.onerror=worker.onmessageerror=failed;
       worker.onmessage=({data})=>{
-        if (token!==version) return;
+        if (version!==token) return;
         clearWorker();
-        if (data.error) return message(data.error);
-        report=summarize(data.rows,ids);
-        drawReport();
-        if ($("ref-guide").open) showCards();
+        if (data.error) {
+          updateChoices([],"Check the matrix and units");
+          return message(data.error);
+        }
+        done(data.rows);
       };
-      watchdog=setTimeout(failed,30000);
-      worker.postMessage({file,unit,ids,model});
+      watchdog=setTimeout(failed,45000);
+      worker.postMessage({file:fileState,unit:unitState,ids:all,model});
     } catch { failed(); }
   }
   window.BBGuide={
+    allowed,
     reminder(id) {
       if (!report) return "";
       if (report.note) return report.note+". Verify the sample source before you run.";
+      if (report.single) return "This selection matches your sample details.";
       const top=report.ranking[0].id;
       return top===id?"":"RNA matching suggested "+refs.get(top).name+". Check your selection before you run.";
     },
@@ -279,13 +388,20 @@
       for (const r of catalog) refs.set(r.id,r);
       getTargets=getSelection;
       fillTypes();
+      $("sample-source").onchange=setDisease;
+      $("sample-disease").onchange=diseaseChange;
+      $("sample-other").oninput=()=>{
+        $("sample-ack").checked=false;
+        startMatch();
+      };
+      $("sample-ack").onchange=startMatch;
       $("ref-search").oninput=showCards;
       $("ref-type").onchange=showCards;
       $("ref-reset").onclick=resetFilters;
       $("ref-browse").onclick=open;
       $("match-method").onclick=()=>$("match-help").showModal();
       match(null);
-      index().catch(()=>{});
+      index().catch(metadataError);
     },
     refresh() { describe(); if (report) drawReport(); },
     match,open

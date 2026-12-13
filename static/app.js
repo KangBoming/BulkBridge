@@ -133,6 +133,7 @@ function setFile(file, synthetic = false) {
   }
   if (example && !synthetic) byId("unit").value = previousUnit;
   if (!example && synthetic) previousUnit = byId("unit").value;
+  const replacing = Boolean(upload);
   upload = file;
   example = synthetic;
   byId("file-input").value = "";
@@ -144,7 +145,7 @@ function setFile(file, synthetic = false) {
   if (synthetic) byId("unit").value = "ln1p-tpm";
   byId("unit").disabled = synthetic;
   describeUnit();
-  window.BBGuide?.match(upload, byId("unit").value, example);
+  BBGuide.match(upload, byId("unit").value, example, replacing);
 }
 
 function closeOptions() {
@@ -201,6 +202,26 @@ window.addEventListener("bb-validation-refresh", () => {
 function selectReference() {
   const initial = !reference;
   reference = config.references.find((item) => item.id === byId("reference").value);
+  if (!reference || !BBGuide.allowed(reference.id)) {
+    reference=undefined;
+    validationCheck++;
+    availabilityCheck++;
+    config.online=false;
+    byId("run").disabled=true;
+    byId("reference").title="";
+    byId("reference-note").textContent=byId("reference").disabled?"Select a matrix and complete both required fields.":"Review the source match and choose a cohort to continue.";
+    byId("ref-description").textContent="";
+    byId("explore-note").hidden=byId("ref-loss").hidden=true;
+    byId("panel-options").hidden=true;
+    byId("health").textContent="Awaiting reference selection";
+    byId("health").classList.remove("online");
+    byId("check").hidden=true;
+    byId("demo").hidden=false;
+    selected.clear();
+    closeOptions();
+    return;
+  }
+  byId("panel-options").hidden=false;
   byId("reference").title = reference.name;
   byId("reference-note").textContent = count(reference.samples) + " profiles · " +
     count(reference.targets.length) + " proteins · " + reference.rank + " RNA components";
@@ -239,6 +260,7 @@ function selectReference() {
 }
 
 function selectMode() {
+  if (!reference) return;
   const full = byId("all").checked;
   closeOptions();
   byId("select-targets").hidden = full;
@@ -250,6 +272,7 @@ function selectMode() {
 }
 
 function showOptions() {
+  if (!reference) return;
   const field = byId("target");
   const list = byId("options");
   const query = field.value.trim().toUpperCase();
@@ -376,6 +399,8 @@ function displayRows(results, extent) {
 function displayResults(data, demo = false) {
   remainingTime.reset();
   byId("remove").close();
+  byId("resume-upload").hidden = true;
+  byId("resume-upload").onclick = null;
   byId("status").hidden = true;
   byId("prediction").hidden = true;
   byId("results").hidden = false;
@@ -413,6 +438,8 @@ function restoreForm() {
   byId("copied").textContent = "";
   byId("manual-link").value = "";
   byId("manual-link").hidden = true;
+  byId("resume-upload").hidden = true;
+  byId("resume-upload").onclick = null;
   byId("status").hidden = true;
   byId("results").hidden = true;
   byId("prediction").hidden = false;
@@ -433,7 +460,7 @@ function restoreForm() {
 function fail(message) {
   restoreForm();
   announce(message);
-  if (config.online == null) checkAvailability();
+  if (reference && config.online == null) checkAvailability();
 }
 
 function showStage(title) {
@@ -474,7 +501,7 @@ function loadPrivateLink() {
     }
     if (hash === "#performance" || (hosted && hash === "#example")) {
       history.replaceState(null, "", location.pathname + location.search);
-      if (hash === "#performance") BBPerformance.open(reference.id);
+      if (hash === "#performance") BBPerformance.open(reference?.id);
       else showDemo();
     }
   }
@@ -532,13 +559,16 @@ async function updateJob(reconnect = false) {
       return;
     }
     remainingTime.reset();
-    byId("message").textContent = error.message;
+    byId("message").textContent = error.name==="TimeoutError" || error.name==="AbortError" ?
+      "This status check timed out. Your job may still be running. Reconnect using the same private link." : error.message;
     byId("retry").hidden = false;
   }
 }
 
 function predict(event) {
   event.preventDefault();
+  if (!reference || !BBGuide.allowed(reference.id) || reference.id!==byId("reference").value)
+    return announce("Complete the sample details and choose a compatible reference.");
   if (!config.online) return;
   if (!upload) return announce("Choose an RNA matrix or load the synthetic example.");
   if (!byId("all").checked && !selected.size) return announce("Select at least one target protein.");
@@ -554,6 +584,8 @@ function predict(event) {
 }
 
 async function submitPrediction() {
+  if (!upload || !reference || !BBGuide.allowed(reference.id) ||
+      reference.id!==byId("reference").value || !config.online || byId("inputs").disabled) return;
   if (!example && !byId("rna-only").checked) return;
   byId("confirm").close();
   const view = ++viewId;
@@ -563,19 +595,49 @@ async function submitPrediction() {
   body.set("unit", byId("unit").value);
   body.set("targets", byId("all").checked ? "all" : [...selected.keys()].join(","));
   body.set("file", upload);
-  showStage("Submitting profiles");
+  showStage("Preparing your matrix");
   byId("timing").textContent = "Keep this tab open until your private link is available.";
-  try {
-    const response = await request("./api/jobs", {method: "POST", headers: {"X-BulkBridge": "1"}, body});
-    const job = await response.json();
-    if (view !== viewId) return;
-    upload = null;
-    openJob(job.id);
-  } catch (error) {
-    if (view !== viewId) return;
-    if (error.status === 503 || (hosted && !error.status)) setAvailability(false);
-    fail(error.message);
+  let transfer, confirming=false, inFlight=false;
+  const resume=byId("resume-upload");
+  const onUpload=(done,total,final,retry)=>{
+    if (view!==viewId) return;
+    confirming=final;
+    byId("progress").max=total;
+    byId("progress").value=done;
+    byId("progress-label").textContent=Math.floor(100*done/total)+"%";
+    byId("stage").textContent=final?"Confirming submission":"Uploading encrypted matrix";
+    byId("message").textContent=retry?"Reconnecting securely · retry "+retry+" of 3":
+      final?"Verifying the complete file and requesting your private link.":done+" of "+total+" parts received";
+  };
+  async function send() {
+    if (inFlight || view!==viewId) return;
+    inFlight=true;
+    resume.hidden=true;
+    byId("leave").hidden=true;
+    try {
+      if (hosted && !transfer) transfer=await prepareUpload(body);
+      const response=await request("./api/jobs",{method:"POST",headers:{"X-BulkBridge":"1"},body,transfer,onUpload});
+      const job=await response.json();
+      if (view!==viewId) return;
+      resume.onclick=null;
+      upload=null;
+      openJob(job.id);
+    } catch (error) {
+      if (view!==viewId) return;
+      if (error.paused) {
+        byId("stage").textContent=confirming?"Waiting for confirmation":"Upload paused";
+        byId("message").textContent=error.message;
+        resume.textContent=confirming?"Reconnect to submission":"Resume upload";
+        resume.onclick=send;
+        resume.hidden=false;
+        byId("leave").hidden=false;
+        return;
+      }
+      if (error.status===503 || (hosted && !error.status)) setAvailability(false);
+      fail(error.name==="TimeoutError"?"The network timed out. Check your connection and retry.":error.message);
+    } finally { inFlight=false; }
   }
+  await send();
 }
 
 function setAvailability(online) {
@@ -586,11 +648,12 @@ function setAvailability(online) {
     (online ? "Local session connected" : "Local session unavailable");
   byId("health").classList.toggle("online", Boolean(online));
   byId("check").hidden = Boolean(online);
-  byId("run").disabled = !online;
+  byId("run").disabled = !online || !upload || !BBGuide.allowed(reference.id);
 }
 
 async function checkAvailability(refresh = false) {
   const attempt = ++availabilityCheck;
+  if (!reference) return;
   config.online = false;
   byId("run").disabled = true;
   byId("check").hidden = true;
@@ -610,13 +673,14 @@ async function checkAvailability(refresh = false) {
 }
 
 async function showDemo() {
-  if (!hosted || !BBData.bundled(reference.id)) return;
+  const demoRef=reference?.id||"procan";
+  if (!hosted || !BBData.bundled(demoRef)) return;
   const view = ++viewId;
   announce();
   byId("inputs").disabled = true;
   byId("demo").textContent = "Loading example…";
   try {
-    currentJob = "./api/demo/" + encodeURIComponent(reference.id);
+    currentJob = "./api/demo/" + encodeURIComponent(demoRef);
     const data = await (await request(currentJob)).json();
     if (view === viewId) displayResults(data, true);
   } catch (error) {
@@ -714,17 +778,10 @@ async function start() {
   try {
     config = await (await request("./api/config")).json();
     if (!config.references.length) throw new Error("No reference cohorts are available.");
-    const groups = new Map();
-    for (const r of config.references) {
-      const category = BBData.group(r.id);
-      if (!groups.has(category)) {
-        const group = document.createElement("optgroup");
-        group.label = category;
-        groups.set(category, group);
-      }
-      groups.get(category).append(new Option(r.name, r.id));
-    }
-    byId("reference").replaceChildren(...groups.values());
+    byId("reference").onchange = () => {
+      selectReference();
+      if (reference) checkAvailability();
+    };
     byId("performance-open").disabled = false;
     byId("limits").textContent = "Ensembl gene IDs · CSV or TSV · " + config.max_mb + " MiB max";
     const privacy = "Keep the job link private. Results expire 24 hours after completion.";
@@ -736,8 +793,7 @@ async function start() {
       "The upload limit is " + config.max_samples + " samples and " + config.max_mb + " MiB per file.";
     byId("selected-range").textContent = "(1–" + config.max_targets + ")";
     describeUnit();
-    selectReference();
-    window.BBGuide?.init(config.references, () => [...selected.keys()]);
+    BBGuide.init(config.references, () => [...selected.keys()]);
   } catch (error) {
     byId("health").textContent = hosted ? "GPU status unavailable" : "Local session unavailable";
     byId("retention").textContent = "Reference cohorts unavailable";
@@ -752,7 +808,7 @@ async function start() {
   byId("consent").onclick = submitPrediction;
   byId("unit").onchange = () => {
     describeUnit();
-    window.BBGuide?.match(upload, byId("unit").value, example);
+    BBGuide.match(upload, byId("unit").value, example);
   };
   byId("scope").onchange = selectMode;
   byId("file-input").onchange = (event) => setFile(event.target.files[0]);
@@ -770,10 +826,6 @@ async function start() {
     if (byId("inputs").disabled) return;
     if (event.dataTransfer.files.length !== 1) return announce("Drop one CSV or TSV matrix at a time.");
     setFile(event.dataTransfer.files[0]);
-  };
-  byId("reference").onchange = () => {
-    selectReference();
-    checkAvailability();
   };
   byId("target").oninput = showOptions;
   byId("target").onfocus = showOptions;

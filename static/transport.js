@@ -104,27 +104,20 @@ function endpointFor(service, refresh = false) {
 
 async function checkGPU(cohort, refresh = false) {
   const service = referenceService(cohort);
-  const url = await endpointFor(service, refresh);
-  const answer = await gpuCall(url, "ping");
-  return answer.ok && (await answer.json()).online === true;
-}
-
-async function gpuCall(url, op, id, form) {
-  const header = {op,ts:Math.round(Date.now()/1000),id};
-  let contents = new Uint8Array();
-  if (form) {
-    const multipart = new Response(form);
-    header.type = multipart.headers.get("Content-Type");
-    contents = new Uint8Array(await multipart.arrayBuffer());
-    if (typeof CompressionStream === "function" && contents.length > 65536) {
-      const stream = new Blob([contents]).stream().pipeThrough(new CompressionStream("gzip"));
-      const packed = new Uint8Array(await new Response(stream).arrayBuffer());
-      if (packed.length < contents.length) {
-        header.gzip = true;
-        contents = packed;
-      }
+  for (let attempt=0;attempt<2;attempt++) {
+    try {
+      const url = await endpointFor(service, refresh || attempt>0);
+      const answer = await gpuCall(url, "ping");
+      return answer.ok && (await answer.json()).online === true;
+    } catch {
+      if (attempt) return false;
     }
   }
+}
+
+async function gpuCall(url, op, id, form, fields = {}, chunk = new Uint8Array()) {
+  const header = {...fields,op,ts:Math.round(Date.now()/1000),id};
+  const contents = chunk;
   header.compressedReply = typeof DecompressionStream === "function";
   const rsa = await crypto.subtle.importKey("spki",Uint8Array.from(atob(publicKey),c=>c.charCodeAt(0)),
     {name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
@@ -137,7 +130,7 @@ async function gpuCall(url, op, id, form) {
   const options = {
     method:"POST",body:new Blob([wrapped,iv,encrypted],{type:"application/octet-stream"}),
     credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store",redirect:"error",
-    signal:AbortSignal.timeout(op==="submit"?240000:op==="get"?120000:18000)
+    signal:AbortSignal.timeout(op==="commit" || op==="get" ? 120000 : op==="part" ? 75000 : 35000)
   };
   const response = await fetch(url+"/v1",options);
   if (!response.ok) throw Error(response.status===429?"The server is busy. Retry in one minute.":noGPU);
@@ -153,12 +146,96 @@ async function gpuCall(url, op, id, form) {
   return Response.json(data,{status});
 }
 
+// Keep all progress and upload identifiers in this tab. Re-encrypt each
+// attempt independently. Only a complete, digest-checked body can be submitted.
+async function prepareUpload(form) {
+  const service = referenceService(form.get("reference"));
+  const multipart = new Response(form);
+  const type = multipart.headers.get("Content-Type");
+  let bytes = new Uint8Array(await multipart.arrayBuffer()), gzip = false;
+  if (typeof CompressionStream === "function" && bytes.length > 65536) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (compressed.length < bytes.length) {
+      bytes = compressed;
+      gzip = true;
+    }
+  }
+  const hex = raw => Array.from(raw,v=>v.toString(16).padStart(2,"0")).join("");
+  const id = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+  const size = 128 * 1024;
+  const total = Math.ceil(bytes.length / size);
+  const accepted = new Set();
+  let confirming = false;
+  return async function transfer(progress) {
+    const pause = ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const partNote = () => progress(accepted.size,total,confirming);
+    let stopped = false;
+    async function send(op,fields,chunk) {
+      for (let attempt=0;attempt<4;attempt++) {
+        if (stopped) return;
+        if (attempt) {
+          progress(accepted.size,total,confirming,attempt);
+          await pause(800 * 2**(attempt-1));
+        }
+        if (stopped) return;
+        try {
+          const endpoint = await endpointFor("upload",attempt>0);
+          const response = await gpuCall(endpoint,op,id,null,{total,digest,...fields},chunk);
+          if (response.ok) return response;
+          const data = await response.clone().json();
+          if (data.code==="pending" || (op==="part" && data.code==="busy")) continue;
+          if (op==="commit") return response;
+          const error = new Error(data.detail || "A file part could not be validated. Check your matrix.");
+          error.status=response.status;
+          throw error;
+        } catch (error) {
+          if (error.status) throw error;
+        }
+      }
+      const error = new Error(confirming ?
+        "The server has not confirmed this submission. Reconnect to the same upload to check its receipt. Do not submit a second job." :
+        "The upload paused because the network did not respond. Resume in this tab within 20 minutes. Confirmed parts are retained.");
+      error.paused=true;
+      throw error;
+    }
+    partNote();
+    if (!confirming) {
+      const pending=Array.from({length:total},(_,i)=>i).filter(i=>!accepted.has(i));
+      async function lane() {
+        try {
+          while (!stopped && pending.length) {
+            const index=pending.shift();
+            const reply=await send("part",{index},bytes.subarray(index*size,(index+1)*size));
+            if (!reply) return;
+            if ((await reply.json()).index!==index) throw Error("Unconfirmed file part. Please resume the upload.");
+            accepted.add(index);
+            partNote();
+          }
+        } catch (e) { stopped=true; throw e; }
+      }
+      const states=await Promise.allSettled(Array.from({length:Math.min(3,pending.length)},lane));
+      const failure=states.find(a=>a.status==="rejected");
+      if (failure) throw failure.reason;
+      if (accepted.size!==total) throw Error("Upload incomplete. No prediction has been requested.");
+      confirming=true;
+      bytes=null;
+    }
+    partNote();
+    const response=await send("commit",{service,type,gzip});
+    if (response.status===410) {
+      return Response.json({detail:"This upload confirmation has expired. Submission could not be verified. Check any saved job link before starting again."},{status:410});
+    }
+    return response;
+  };
+}
+
 async function routeRequest(url, options = {}) {
   if (url === "./api/config") return Response.json(await readDirectory());
   if (url === "./api/jobs") {
-    const service = referenceService(options.body.get("reference"));
-    const endpoint = await endpointFor(service);
-    return gpuCall(endpoint, "submit", undefined, options.body);
+    const send = options.transfer || await prepareUpload(options.body);
+    return send(options.onUpload || (()=>{}));
   }
   if (url.startsWith("./api/jobs/")) {
     const id = url.split("/").pop();

@@ -56,3 +56,22 @@
 }
 
 #chosen-reference { padding:10px 12px; background:#eef7f7; border-radius:8px; color:#154d51; }
+
+.required-tag { font-size:.78rem; font-weight:600; color:#165b60; background:#e8f5f3; border-radius:5px; padding:4px 9px; }
+#source-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:11px; }
+#source-hint { margin:8px 0 15px; }
+#sample-source:disabled, #reference:disabled, #sample-disease:disabled { cursor:default; color:#526876; background:#f5f8fa; opacity:1; }
+#other-details { margin:10px 0; padding:12px; border:1px solid #efd3b6; border-radius:9px; background:#fff8ef; }
+#other-details .hint { margin-top:7px; }
+#other-details .attest { margin:8px 0 0; font-weight:500; font-size:.84rem; }
+#ref-guide #guide-info { color:var(--teal); font-weight:600; }
+#match-result .match-caution { font-size:.88rem; margin-top:8px; }
+#match-result .match-metrics { font-weight:600; color:#315563; font-size:.87rem; }
+#source-fields select { font-size:.92rem; padding-left:10px; padding-right:33px; }
+#source-fields .icon { right:8px; }
+#resume-upload { background:var(--teal); color:white; padding:9px 14px; border-radius:8px; }
+@media(max-width:1020px) {
+  #source-fields { grid-template-columns:minmax(0,1fr); }
+  #source-fields select { font-size:1rem; }
+  .section-title.split { flex-wrap:wrap; }
+}
