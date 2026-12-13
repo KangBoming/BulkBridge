@@ -144,6 +144,7 @@ function setFile(file, synthetic = false) {
   if (synthetic) byId("unit").value = "ln1p-tpm";
   byId("unit").disabled = synthetic;
   describeUnit();
+  window.BBGuide?.match(upload, byId("unit").value, example);
 }
 
 function closeOptions() {
@@ -198,26 +199,43 @@ window.addEventListener("bb-validation-refresh", () => {
 });
 
 function selectReference() {
+  const initial = !reference;
   reference = config.references.find((item) => item.id === byId("reference").value);
   byId("reference").title = reference.name;
   byId("reference-note").textContent = count(reference.samples) + " profiles · " +
     count(reference.targets.length) + " proteins · " + reference.rank + " RNA components";
+  const keep = [...selected.values()];
   selected.clear();
+  const loss = byId("ref-loss");
+  loss.hidden = true;
+  loss.textContent = "";
   describeValidation();
   if (hosted) byId("demo").hidden = !BBData.bundled(reference.id);
-  const targetCount = Math.min(config.max_targets, 4);
-  for (const symbol of ["LGALS1", "CFL1", "VIM", "TPM1", "MTAP", "PRKAR1A"]) {
-    if (selected.size === targetCount) break;
-    const protein = reference.targets.find((item) => item.symbol === symbol);
-    if (protein) selected.set(protein.id, protein);
-  }
-  for (const protein of reference.targets) {
-    if (selected.size === targetCount) break;
-    selected.set(protein.id, protein);
+  if (keep.length) {
+    const keepIds = new Set(keep.map(p => p.id));
+    for (const p of reference.targets) if (keepIds.has(p.id)) selected.set(p.id,p);
+    const missing = keep.filter(p => !selected.has(p.id));
+    if (missing.length && !byId("all").checked) {
+      loss.textContent = "Unavailable in this panel and removed from selection — " +
+        missing.map(p => p.symbol || p.id).join(", ");
+      loss.hidden = false;
+    }
+  } else if (initial) {
+    const targetCount = Math.min(config.max_targets, 4);
+    for (const symbol of ["LGALS1", "CFL1", "VIM", "TPM1", "MTAP", "PRKAR1A"]) {
+      if (selected.size === targetCount) break;
+      const protein = reference.targets.find((item) => item.symbol === symbol);
+      if (protein) selected.set(protein.id, protein);
+    }
+    for (const protein of reference.targets) {
+      if (selected.size === targetCount) break;
+      selected.set(protein.id, protein);
+    }
   }
   byId("target").value = "";
   drawSelected();
   selectMode();
+  window.BBGuide?.refresh();
 }
 
 function selectMode() {
@@ -450,6 +468,10 @@ function loadPrivateLink() {
   if (hash.startsWith("#job=")) openJob(hash.slice(5));
   else {
     checkAvailability();
+    if (hash === "#references" && window.BBGuide) {
+      history.replaceState(null, "", location.pathname + location.search);
+      window.BBGuide.open();
+    }
     if (hash === "#performance" || (hosted && hash === "#example")) {
       history.replaceState(null, "", location.pathname + location.search);
       if (hash === "#performance") BBPerformance.open(reference.id);
@@ -523,6 +545,8 @@ function predict(event) {
   announce();
   if (example) submitPrediction();
   else {
+    byId("chosen-reference").textContent = "Selected reference — " + reference.name + ". " +
+      (window.BBGuide?.reminder(reference.id) || "Check that this cohort matches your sample source.");
     byId("rna-only").checked = false;
     byId("consent").disabled = true;
     byId("confirm").showModal();
@@ -713,6 +737,7 @@ async function start() {
     byId("selected-range").textContent = "(1–" + config.max_targets + ")";
     describeUnit();
     selectReference();
+    window.BBGuide?.init(config.references, () => [...selected.keys()]);
   } catch (error) {
     byId("health").textContent = hosted ? "GPU status unavailable" : "Local session unavailable";
     byId("retention").textContent = "Reference cohorts unavailable";
@@ -725,7 +750,10 @@ async function start() {
   byId("cancel").onclick = () => byId("confirm").close();
   byId("rna-only").onchange = () => { byId("consent").disabled = !byId("rna-only").checked; };
   byId("consent").onclick = submitPrediction;
-  byId("unit").onchange = describeUnit;
+  byId("unit").onchange = () => {
+    describeUnit();
+    window.BBGuide?.match(upload, byId("unit").value, example);
+  };
   byId("scope").onchange = selectMode;
   byId("file-input").onchange = (event) => setFile(event.target.files[0]);
   byId("pick-file").onclick = () => byId("file-input").click();

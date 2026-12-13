@@ -7,14 +7,16 @@
   <title>BulkBridge · Protein abundance prediction</title>
   <link rel="stylesheet" href="./static/app.css?v=eta-1">
   <meta name="referrer" content="no-referrer">
-  <script src="./static/transport.js?v=ref-z-1" defer></script>
+  <script src="./static/transport.js?v=guide-1" defer></script>
   <link rel="stylesheet" href="./static/compare.css?v=ref-z-1">
   <link rel="stylesheet" href="./static/reliability.css?v=ref-z-1">
   <link rel="stylesheet" href="./static/distribution.css?v=ref-z-1">
   <script src="./static/distribution.js?v=ref-z-1" defer></script>
-  <script src="./static/compare.js?v=ref-z-1" defer></script>
+  <script src="./static/compare.js?v=guide-1" defer></script>
   <script src="./static/reliability.js?v=ref-z-1" defer></script>
-  <script src="./static/app.js?v=eta-1" defer></script>
+  <link rel="stylesheet" href="./static/guide.css?v=guide-1">
+  <script src="./static/guide.js?v=guide-1" defer></script>
+  <script src="./static/app.js?v=guide-1" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -107,15 +109,28 @@
               <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
             </div>
             <p class="hint" id="unit-note" aria-live="polite"></p>
+            <div id="rna-match">
+              <div class="match-heading">
+                <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 19V8m6 11V4m6 15v-6m6 6V6M1 22h22"/></svg>
+                <strong>Find a reference from RNA</strong>
+              </div>
+              <div id="match-result" aria-live="polite" aria-atomic="true"></div>
+              <button type="button" class="text" id="match-method">How matching works</button>
+            </div>
           </section>
           <section>
             <div class="section-title"><h2>Prediction settings</h2></div>
-            <label for="reference">Reference cohort</label>
+            <div class="ref-label">
+              <label for="reference">Reference cohort</label>
+              <button type="button" class="text" id="ref-browse" aria-haspopup="dialog">Compare cohorts</button>
+            </div>
             <div class="select">
               <select id="reference"></select>
               <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
             </div>
             <p class="hint" id="reference-note"></p>
+            <p id="ref-description" class="hint"></p>
+            <p id="ref-loss" role="status" hidden></p>
             <p id="explore-note" hidden></p>
             <p class="hint"><a class="ref-link" href="https://kangboming.github.io/BulkBridge/validation/sources.html" target="_blank" rel="noopener noreferrer">Reference guide</a> · <a class="ref-link" href="https://kangboming.github.io/BulkBridge/validation/" target="_blank" rel="noopener noreferrer">Validation status</a></p>
             <fieldset id="scope">
@@ -304,6 +319,31 @@
       <p class="dist-meaning">The bands show variation in the cohort. The dot always uses the original z score. <a class="ref-link" href="./output-guide.html#measured" target="_blank" rel="noopener noreferrer">How to read the chart</a></p>
     </div>
   </section>
+  <dialog id="ref-guide" aria-labelledby="ref-title">
+    <div class="guide-top">
+      <div class="split">
+        <h2 id="ref-title">Choose a reference cohort</h2>
+        <form method="dialog"><button class="text" aria-label="Close cohort guide"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
+      </div>
+      <p class="hint">Start with the sample source and disease. Check protein coverage and validation before choosing. Each cohort defines its own z scores.</p>
+      <div class="guide-fields">
+        <div><label for="ref-search">Find a cohort</label><input id="ref-search" type="search" placeholder="e.g. lung" autocomplete="off" autofocus></div>
+        <div><label for="ref-type">Sample source</label><div class="select"><select id="ref-type"></select><svg class="icon" aria-hidden="true"><use href="#chevron"/></svg></div></div>
+      </div>
+      <div class="split"><span id="ref-count" class="hint" role="status"></span><button type="button" id="ref-reset" class="text">Reset filters</button></div>
+    </div>
+    <div id="ref-list"></div>
+  </dialog>
+  <dialog id="match-help" aria-labelledby="match-title">
+    <div class="split"><h2 id="match-title">How RNA matching works</h2>
+      <form method="dialog"><button type="submit" class="text" aria-label="Close matching details"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
+    </div>
+    <p><strong>1. Rank genes within each sample.</strong> Select the correct RNA units first. For counts, we divide by gene length. We then rank measured genes, giving tied values their average rank. Missing values are excluded.</p>
+    <p><strong>2. Compare expression patterns.</strong> Each reference represents the mean percentile ranks of its samples, weighting each patient or cell line equally. We compare genes measured in your sample and well covered in every reference. For each gene we subtract the average rank across references, then compute cosine similarity. Scores range from −1 to 1. Higher scores mean closer RNA patterns.</p>
+    <p><strong>3. Review the shortlist.</strong> We average similarities across samples with equal weight. A single suggestion requires at least 12,000 shared genes, a centered similarity of at least 0.60 and a similarity before adjustment for the reference mean of at least 0.80 in each sample. The leading cohort must have a majority of first-place matches and lead the mean score by at least 0.06. We flag conflicting sample groups. If two cohorts look similar, compare their source, supported proteins and tenfold validation.</p>
+    <p>These thresholds are research heuristics. RNA preparation, tissue composition and batch can affect the ranking. A match cannot establish a diagnosis or guarantee protein accuracy. If the sample type is absent, there may be no suitable reference.</p>
+    <p class="hint">Matching runs in this browser using public cohort summaries. Your matrix leaves the browser only if you submit a prediction.</p>
+  </dialog>
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="split">
       <h2 id="guide-title">RNA matrix input guide</h2>
@@ -326,6 +366,7 @@ sample_B   17.09            13.99            …</pre>
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h2 id="confirm-title">Confirm research data upload</h2>
     <p>Submit only public or de-identified research data that you have permission to share with this server. Your browser encrypts the matrix before it passes through Gradio to the BulkBridge research server. Do not upload identifiable, sensitive or restricted data.</p>
+    <p id="chosen-reference"></p>
     <p id="privacy"></p>
     <label class="attest"><input type="checkbox" id="rna-only" required autocomplete="off">
       <span>I confirm this file contains human bulk RNA-seq data.</span>

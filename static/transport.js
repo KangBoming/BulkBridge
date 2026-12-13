@@ -24,6 +24,13 @@ function directoryFile(path) {
 }
 
 window.BBPublic = {
+  guideIndex() {
+    return directoryFile("guide/index.json?v=" + Math.floor(Date.now()/300000));
+  },
+  guideRanks(digest) {
+    if (!/^[a-f0-9]{64}$/.test(digest)) throw Error("Invalid rank index.");
+    return directoryFile("guide/ranks.json?sha=" + digest);
+  },
   distributionIndex(bucket) {
     return directoryFile("reference/index.json?v=" + bucket);
   },

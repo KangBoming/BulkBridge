@@ -120,7 +120,7 @@
   setInterval(refreshValidation,period);
   window.BBData = {
     references:()=>config?.references||[], group, caution, bundled:id=>bundled.has(id),
-    performance:performanceFor, describe,
+    performance:performanceFor, describe, validationStatus,
     metrics:async cohort=>(await performanceFor(cohort)).metrics,
     retry:()=>{indexBucket=undefined; window.dispatchEvent(new Event("bb-validation-refresh"));}
   };
