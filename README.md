@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://kangboming.github.io/BulkBridge/"><strong>Launch BulkBridge</strong></a> &nbsp; · &nbsp;
+  <a href="http://www.cuilab.cn/bulkbridge/"><strong>Launch BulkBridge</strong></a> &nbsp; · &nbsp;
   <a href="docs/browser.md">Input guide</a> &nbsp; · &nbsp;
   <a href="docs/inference.md">Inference</a> &nbsp; · &nbsp;
   <a href="data/README.md">Datasets</a> &nbsp; · &nbsp;
@@ -28,9 +28,9 @@
 
 | Goal | Guide |
 | :--- | :--- |
-| Predict proteins online with a new RNA matrix | [Open the web app](https://kangboming.github.io/BulkBridge/) · [Input guide](docs/browser.md) |
-| Compare samples and export a heatmap | [Try a heatmap](https://kangboming.github.io/BulkBridge/#example) · [Results guide](docs/browser.md#interpret-and-export-results) |
-| Look up a protein’s tenfold OOF Pearson correlation | [Search proteins](https://kangboming.github.io/BulkBridge/#performance) · [Per-protein scores](benchmarks/per-protein/) · [Download TSV](https://raw.githubusercontent.com/KangBoming/BulkBridge/main/benchmarks/per-protein/per-protein-oof.tsv) |
+| Predict proteins online with a new RNA matrix | [Open the web app](http://www.cuilab.cn/bulkbridge/) · [Input guide](docs/browser.md) |
+| Compare samples and export a heatmap | [Try a heatmap](http://www.cuilab.cn/bulkbridge/#example) · [Results guide](docs/browser.md#interpret-and-export-results) |
+| Look up a protein’s tenfold OOF Pearson correlation | [Search proteins](http://www.cuilab.cn/bulkbridge/#performance) · [Per-protein scores](benchmarks/per-protein/) · [Download TSV](https://raw.githubusercontent.com/KangBoming/BulkBridge/main/benchmarks/per-protein/per-protein-oof.tsv) |
 | Process RNA on your own GPU | [Run the local browser app](docs/browser.md#prepare-a-reference-once) |
 | Predict proteins for a new study or a full target panel | [Prepare inputs and run inference](docs/inference.md) |
 | Reproduce the tenfold evaluation | [Training tutorial](docs/training.md) · [Fold assignments](benchmarks/) · [Scoring](docs/evaluation.md) |
@@ -41,7 +41,7 @@ cd BulkBridge
 python -m pip install -e '.[web,data,predict]'
 ```
 
-The [web app](https://kangboming.github.io/BulkBridge/) runs on a shared research GPU. Select **Load example** and **Run prediction** to try the full workflow without installing software. **View example results** opens precomputed predictions even when the GPU is unavailable. Use only public, non-sensitive research data that you have permission to submit.
+The [web app](http://www.cuilab.cn/bulkbridge/) runs on a shared research GPU. Select **Load example** and **Run prediction** to try the full workflow without installing software. **View example results** opens precomputed predictions even when the GPU is unavailable. Use only public, non-sensitive research data that you have permission to submit.
 
 **Human bulk RNA-seq only.** The app accepts raw gene counts, TPM, ln(1 + TPM), log₂(1 + TPM), RPKM and FPKM. Microarray intensities are unsupported. Choose 1–32 proteins or the full panel of the selected reference. The web app offers three benchmarked references and [15 exploratory cancer references](docs/exploratory-references.md). Save your private job link and download results within 24 hours of completion. See the [RNA-seq input guide](docs/browser.md#prepare-rna-seq-input) for normalization and coverage requirements.
 
@@ -52,7 +52,7 @@ For local prediction, install the [BulkFormer and TabPFN checkpoints and GPU dep
 
 [![Local BulkBridge browser interface with RNA upload, reference selection and protein search.](assets/browser-setup.png)](docs/browser.md)
 
-[![Compare two synthetic samples on the ProCan scale, with a tenfold OOF Pearson correlation for each protein.](assets/browser-heatmap.png)](https://kangboming.github.io/BulkBridge/#example)
+[![Compare two synthetic samples on the ProCan scale, with a tenfold OOF Pearson correlation for each protein.](assets/browser-heatmap.png)](http://www.cuilab.cn/bulkbridge/#example)
 
 </details>
 

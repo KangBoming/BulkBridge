@@ -1,10 +1,10 @@
 # Predict proteins in your browser
 
-Select a paired reference, upload one or more human bulk RNA-seq profiles and download predicted protein z scores. [Try the sample comparison](https://kangboming.github.io/BulkBridge/#example) or [look up a protein](https://kangboming.github.io/BulkBridge/#performance) without an upload. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
+Select a paired reference, upload one or more human bulk RNA-seq profiles and download predicted protein z scores. [Try the sample comparison](http://www.cuilab.cn/bulkbridge/#example) or [look up a protein](http://www.cuilab.cn/bulkbridge/#performance) without an upload. The screenshots show the built-in synthetic RNA example processed by the full ProCan model.
 
 ## Use the shared research GPU
 
-[Open BulkBridge](https://kangboming.github.io/BulkBridge/) without signing in. **Load example** fills the form with two synthetic profiles. Choose **Run prediction** to submit a new job. **View example results** shows precomputed predictions separately.
+[Open BulkBridge](http://www.cuilab.cn/bulkbridge/) without signing in. **Load example** fills the form with two synthetic profiles. Choose **Run prediction** to submit a new job. **View example results** shows precomputed predictions separately.
 
 **Use human bulk RNA-seq measurements only.** Microarray intensities, probe-level measurements and single-cell matrices are unsupported. The server cannot reliably identify an assay from its numeric values. Confirm the source technology before uploading your file.
 
